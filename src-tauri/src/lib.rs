@@ -20,6 +20,7 @@ pub mod security_scoped;
 pub mod supporter;
 pub mod sync_engine;
 pub mod system_integration;
+mod tray_activity;
 pub mod watcher;
 
 #[cfg(test)]
@@ -513,6 +514,8 @@ pub struct AppState {
     runtime_dispatcher_wakeup: Arc<Notify>,
     /// 런타임 동기화 슬롯 해제 알림
     runtime_sync_slot_released: Arc<Notify>,
+    /// 동기화 슬롯 획득 알림 (메뉴막대 아이콘 애니메이션 시작)
+    tray_activity_wakeup: Arc<Notify>,
     /// watched source downstream release settle deadline
     runtime_chain_settle_until: Arc<RwLock<HashMap<String, Instant>>>,
     /// 현재 target path에 write 중인 producer 집합
@@ -4794,8 +4797,15 @@ async fn is_runtime_watch_task_active(task_id: &str, state: &AppState) -> bool {
 }
 
 async fn acquire_sync_slot(task_id: &str, state: &AppState) -> bool {
-    let mut syncing = state.syncing_tasks.write().await;
-    syncing.insert(task_id.to_string())
+    let inserted = state
+        .syncing_tasks
+        .write()
+        .await
+        .insert(task_id.to_string());
+    if inserted {
+        state.tray_activity_wakeup.notify_one();
+    }
+    inserted
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4824,6 +4834,8 @@ async fn acquire_runtime_sync_slot(task_id: &str, state: &AppState) -> RuntimeSy
     }
 
     syncing.insert(task_id.to_string());
+    drop(syncing);
+    state.tray_activity_wakeup.notify_one();
     RuntimeSyncAcquireResult::Acquired
 }
 
@@ -10809,7 +10821,7 @@ pub fn run() {
                 let quit_i = MenuItem::with_id(app, "tray_quit", "끝내기", true, None::<&str>)?;
                 let menu = Menu::with_items(app, &[&open_i, &quit_i])?;
 
-                let mut tray_builder = TrayIconBuilder::new()
+                let mut tray_builder = TrayIconBuilder::with_id(tray_activity::MAIN_TRAY_ID)
                     .menu(&menu)
                     .show_menu_on_left_click(false)
                     .tooltip("SyncWatcher");
@@ -10840,6 +10852,16 @@ pub fn run() {
                         }
                     })
                     .build(app)?;
+
+                if let Some(icon) = app.default_window_icon() {
+                    let state = app.state::<AppState>();
+                    tray_activity::spawn_tray_activity_animator(
+                        app.handle().clone(),
+                        icon.clone().to_owned(),
+                        state.syncing_tasks.clone(),
+                        state.tray_activity_wakeup.clone(),
+                    );
+                }
             }
 
             // main window close intercept
@@ -11075,6 +11097,7 @@ pub fn run() {
             runtime_dispatcher_running: Arc::new(Mutex::new(false)),
             runtime_dispatcher_wakeup: Arc::new(Notify::new()),
             runtime_sync_slot_released: Arc::new(Notify::new()),
+            tray_activity_wakeup: Arc::new(Notify::new()),
             runtime_chain_settle_until: Arc::new(RwLock::new(HashMap::new())),
             runtime_active_producers: Arc::new(RwLock::new(HashMap::new())),
             runtime_initial_watch_bootstrapped: Arc::new(AtomicBool::new(false)),
