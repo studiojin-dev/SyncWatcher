@@ -368,6 +368,7 @@ mod integration_tests {
             runtime_dispatcher_running: Arc::new(Mutex::new(false)),
             runtime_dispatcher_wakeup: Arc::new(Notify::new()),
             runtime_sync_slot_released: Arc::new(Notify::new()),
+            tray_activity_wakeup: Arc::new(Notify::new()),
             runtime_chain_settle_until: Arc::new(RwLock::new(HashMap::new())),
             runtime_active_producers: Arc::new(RwLock::new(HashMap::new())),
             runtime_initial_watch_bootstrapped: Arc::new(AtomicBool::new(false)),
