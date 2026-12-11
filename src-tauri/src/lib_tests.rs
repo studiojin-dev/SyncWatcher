@@ -93,6 +93,30 @@ mod integration_tests {
             .expect("keychain test guard should lock")
     }
 
+    #[tokio::test(flavor = "current_thread")]
+    async fn keychain_test_guard_waits_without_blocking_runtime() {
+        let guard = keychain_test_guard().await;
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (acquired_tx, mut acquired_rx) = tokio::sync::oneshot::channel();
+        let waiter = tokio::spawn(async move {
+            started_tx.send(()).expect("signal waiter start");
+            let _guard = keychain_test_guard().await;
+            acquired_tx.send(()).expect("signal lock acquisition");
+        });
+        started_rx.await.expect("waiter should start");
+        tokio::task::yield_now().await;
+        assert!(matches!(
+            acquired_rx.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+        ));
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(2), waiter)
+            .await
+            .expect("waiter must resume after the guard is released")
+            .expect("waiter must finish");
+        acquired_rx.await.expect("waiter should acquire the lock");
+    }
+
     fn temp_config_dir() -> PathBuf {
         let seq = TEMP_CONFIG_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!(
