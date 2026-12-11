@@ -263,7 +263,7 @@ pub async fn check_app_store_update(app: &AppHandle) -> AppStoreUpdateCheckResul
     let store_url = result
         .track_view_url
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| Some(fallback_store_url));
+        .or(Some(fallback_store_url));
     let available = latest_version
         .as_deref()
         .is_some_and(|remote| compare_version_strings(remote, &current_version).is_gt());

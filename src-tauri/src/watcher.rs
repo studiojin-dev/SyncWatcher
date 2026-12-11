@@ -86,7 +86,7 @@ impl WatcherManager {
                         | EventKind::Remove(_) => {
                             // Use try_send for backpressure handling
                             if let Ok(tx) = tx.lock() {
-                                if let Err(_) = tx.try_send(event) {
+                                if tx.try_send(event).is_err() {
                                     // Channel full - log and skip (backpressure)
                                     // In production, you might want to log this
                                 }
@@ -262,7 +262,7 @@ fn run_debounce_loop<F>(
                     if !paths.is_empty() {
                         let collected_paths: Vec<PathBuf> = paths.drain().collect();
                         let synthetic_event = Event {
-                            kind: kind.clone(), // 마지막 이벤트 종류 사용
+                            kind, // 마지막 이벤트 종류 사용
                             paths: collected_paths,
                             attrs: Default::default(),
                         };

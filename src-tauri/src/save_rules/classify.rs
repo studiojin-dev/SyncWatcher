@@ -69,6 +69,23 @@ fn has_sony_proxy_suffix(path: &Path) -> bool {
         && bytes[bytes.len() - 1].is_ascii_digit()
 }
 
+/// Sony가 동영상 미리보기용으로 생성한 JPEG. 크기나 파일명만으로 사진을 제외하지 않는다.
+/// 절대 소스 경로도 받아 M4ROOT/THMBNL 자체를 소스로 선택한 경우를 처리한다.
+pub(super) fn is_sony_video_thumbnail(path: &Path) -> bool {
+    if !matches!(lowercase_extension(path).as_str(), "jpg" | "jpeg" | "jpe") {
+        return false;
+    }
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let is_named = |path: &Path, expected: &str| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case(expected))
+    };
+    is_named(parent, "THMBNL") && parent.parent().is_some_and(|path| is_named(path, "M4ROOT"))
+}
+
 pub fn classify(relative_path: &Path) -> MediaCategory {
     let extension = lowercase_extension(relative_path);
     let extension = extension.as_str();
@@ -142,9 +159,51 @@ mod tests {
     }
 
     #[test]
+    fn classifies_common_camera_vendors_without_sony_layout() {
+        for (path, expected) in [
+            ("DCIM/100CANON/IMG_0001.JPG", MediaCategory::Image),
+            ("DCIM/100CANON/IMG_0001.HIF", MediaCategory::Image),
+            ("DCIM/100CANON/IMG_0001.CR2", MediaCategory::Raw),
+            ("DCIM/100NIKON/DSC_0001.NEF", MediaCategory::Raw),
+            ("DCIM/100NIKON/DSC_0001.NRW", MediaCategory::Raw),
+            ("DCIM/100_FUJI/DSCF0001.RAF", MediaCategory::Raw),
+            ("DCIM/100OLYMP/P1010001.ORF", MediaCategory::Raw),
+            ("DCIM/100_PANA/P1000001.RW2", MediaCategory::Raw),
+            ("CONTENTS/PROXIES/clip.MOV", MediaCategory::Proxy),
+            ("DCIM/100GOPRO/GH010001.MP4", MediaCategory::Video),
+            ("DCIM/100MEDIA/DJI_0001.MP4", MediaCategory::Video),
+        ] {
+            assert_eq!(category(path), expected, "{path}");
+        }
+    }
+
+    #[test]
     fn sony_suffix_requires_video_extension() {
         assert_eq!(category("DCIM/DSC0S03.JPG"), MediaCategory::Image);
         assert_eq!(category("C0001S03.MP4"), MediaCategory::Proxy);
         assert_eq!(category("S03.MP4"), MediaCategory::Video);
+    }
+
+    #[test]
+    fn sony_thumbnail_detection_requires_layout_and_jpeg_extension() {
+        for path in [
+            "PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
+            "private/m4root/thmbnl/C0001T01.jPeG",
+            "M4ROOT/THMBNL/C0001T01.JPE",
+            "/Volumes/CARD/PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
+        ] {
+            assert!(is_sony_video_thumbnail(Path::new(path)), "{path}");
+        }
+        for path in [
+            "DCIM/100MSDCF/C0001T01.JPG",
+            "THMBNL/C0001T01.JPG",
+            "M4ROOT/OTHER/THMBNL/C0001T01.JPG",
+            "M4ROOT/THMBNL-copy/C0001T01.JPG",
+            "M4ROOT/THMBNL/readme.txt",
+            "M4ROOT/THMBNL/C0001M01.XML",
+            "M4ROOT/THMBNL/DSC00001.HIF",
+        ] {
+            assert!(!is_sony_video_thumbnail(Path::new(path)), "{path}");
+        }
     }
 }

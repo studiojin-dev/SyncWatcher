@@ -27,7 +27,7 @@ mod integration_tests {
     use crate::system_integration::VolumeInfo;
     use crate::watcher::WatcherManager;
     use crate::{
-        build_dry_run_artifact, build_runtime_watch_upstreams, stale_aware_copy_error, build_validated_runtime_tasks,
+        build_dry_run_artifact, build_runtime_watch_upstreams, build_validated_runtime_tasks,
         can_enqueue_runtime_watch_bootstrap_task, cancel_operation_internal,
         classify_missing_target_path, close_conflict_review_session_internal,
         compute_volume_mount_diff, copy_file_preserve_under_root, create_conflict_review_session,
@@ -35,29 +35,30 @@ mod integration_tests {
         delete_sync_task_internal_core, dequeue_runtime_sync_task, emit_dry_run_diff_batch,
         emit_sync_file_batch, emit_task_log_batch_transport, emit_task_log_with_recurring_detail,
         enqueue_runtime_sync_task_internal, enqueue_runtime_watch_bootstrap_tasks,
-        ensure_non_overlapping_paths, find_orphan_files_internal,
-        find_runtime_orphan_target_conflict_issue, find_runtime_task_validation_issue,
-        find_runtime_watch_cycle, find_task_source_recommendation, finish_runtime_producer,
-        format_bytes_with_unit, get_app_config_dir, get_app_version, handle_volume_watch_event,
-        handle_volume_watch_tick, has_autostart_arg, is_auto_unmount_session_disabled_internal,
-        is_runtime_watch_task_active, join_paths, load_dry_run_artifact,
-        log_conflict_resolution_failure, log_conflict_resolution_success,
-        log_conflict_skip_on_close, mark_downstream_watch_tasks_settle_for_target,
-        normalize_uuid_sub_path, owner_license_debug_token_from_args, parse_uuid_source_path,
-        patch_sync_task_internal_core, persist_patched_sync_task_and_collect_history_warnings,
-        preflight_target_path, progress_phase_to_log_category,
-        prune_auto_unmount_session_disabled_tasks, read_current_conflict_file_info,
-        record_runtime_validation_issue, refresh_uuid_source_identity,
-        remove_runtime_sync_task_state, resolve_conflict_items_internal,
-        resolve_runtime_exclude_patterns, resolve_save_rule_by_id, resolve_task_run_sources,
-        runtime_desired_watch_sources, runtime_find_watch_task, runtime_get_state_internal,
-        runtime_validation_issue_log_message, runtime_watch_bootstrap_task_ids,
-        runtime_watch_restart_task_ids, runtime_watch_task_needs_restart,
-        select_runtime_dispatch_candidate, set_auto_unmount_session_disabled_internal,
-        should_include_check_for_updates_menu, should_reconcile_runtime_watchers_for_volume_change,
-        snapshot_recurring_schedule_detail_entries, sync_dry_run_internal,
+        ensure_dry_run_artifact_copy_history_matches, ensure_non_overlapping_paths,
+        find_orphan_files_internal, find_runtime_orphan_target_conflict_issue,
+        find_runtime_task_validation_issue, find_runtime_watch_cycle,
+        find_task_source_recommendation, finish_runtime_producer, format_bytes_with_unit,
+        get_app_config_dir, get_app_version, handle_volume_watch_event, handle_volume_watch_tick,
+        has_autostart_arg, is_auto_unmount_session_disabled_internal, is_runtime_watch_task_active,
+        join_paths, load_dry_run_artifact, log_conflict_resolution_failure,
+        log_conflict_resolution_success, log_conflict_skip_on_close,
+        mark_downstream_watch_tasks_settle_for_target, normalize_uuid_sub_path,
+        owner_license_debug_token_from_args, parse_uuid_source_path, patch_sync_task_internal_core,
+        persist_patched_sync_task_and_collect_history_warnings, preflight_target_path,
+        progress_phase_to_log_category, prune_auto_unmount_session_disabled_tasks,
+        read_current_conflict_file_info, record_runtime_validation_issue,
+        refresh_uuid_source_identity, remove_runtime_sync_task_state,
+        resolve_conflict_items_internal, resolve_runtime_exclude_patterns, resolve_save_rule_by_id,
+        resolve_task_run_sources, runtime_desired_watch_sources, runtime_find_watch_task,
+        runtime_get_state_internal, runtime_validation_issue_log_message,
+        runtime_watch_bootstrap_task_ids, runtime_watch_restart_task_ids,
+        runtime_watch_task_needs_restart, select_runtime_dispatch_candidate,
+        set_auto_unmount_session_disabled_internal, should_include_check_for_updates_menu,
+        should_reconcile_runtime_watchers_for_volume_change,
+        snapshot_recurring_schedule_detail_entries, stale_aware_copy_error, sync_dry_run_internal,
         take_runtime_pending_sync_task, unix_now_ms, validate_control_plane_auth,
-        ensure_dry_run_artifact_copy_history_matches, validate_dry_run_artifact, validate_legacy_config_store_file_path, validate_runtime_tasks,
+        validate_dry_run_artifact, validate_legacy_config_store_file_path, validate_runtime_tasks,
         volume_watch_next_tick_delay, AppState, CancelOperationType, ConflictFileInfo,
         ConflictItemStatus, ConflictResolutionAction, ConflictResolutionRequest,
         ConflictReviewSession, ConflictSessionOrigin, DataUnitSystem, DryRunDiffBatchEvent,
@@ -67,6 +68,9 @@ mod integration_tests {
         RuntimeTaskValidationIssue, SyncEventOrigin, SyncFileBatchEvent, SyncLiveState, SyncOrigin,
         TargetNewerConflictItem, TaskLogBatchSubscription, VolumeEmitDebounceState,
         DRY_RUN_ARTIFACT_STALE_ERROR,
+    };
+    use crate::{
+        ConflictReviewContext, DryRunArtifactContext, DryRunRequest, RuntimeDispatchContext,
     };
     use serde::de::DeserializeOwned;
     use std::collections::{HashMap, HashSet, VecDeque};
@@ -85,12 +89,33 @@ mod integration_tests {
 
     static TEMP_CONFIG_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
 
-    fn keychain_test_guard() -> std::sync::MutexGuard<'static, ()> {
-        static GUARD: OnceLock<StdMutex<()>> = OnceLock::new();
-        GUARD
-            .get_or_init(|| StdMutex::new(()))
-            .lock()
-            .expect("keychain test guard should lock")
+    async fn keychain_test_guard() -> tokio::sync::MutexGuard<'static, ()> {
+        static GUARD: OnceLock<Mutex<()>> = OnceLock::new();
+        GUARD.get_or_init(|| Mutex::new(())).lock().await
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn keychain_test_guard_waits_without_blocking_runtime() {
+        let guard = keychain_test_guard().await;
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (acquired_tx, mut acquired_rx) = tokio::sync::oneshot::channel();
+        let waiter = tokio::spawn(async move {
+            started_tx.send(()).expect("signal waiter start");
+            let _guard = keychain_test_guard().await;
+            acquired_tx.send(()).expect("signal lock acquisition");
+        });
+        started_rx.await.expect("waiter should start");
+        tokio::task::yield_now().await;
+        assert!(matches!(
+            acquired_rx.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+        ));
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(2), waiter)
+            .await
+            .expect("waiter must resume after the guard is released")
+            .expect("waiter must finish");
+        acquired_rx.await.expect("waiter should acquire the lock");
     }
 
     fn temp_config_dir() -> PathBuf {
@@ -262,24 +287,16 @@ mod integration_tests {
         message: &str,
         current: u64,
         total: u64,
-        total_files: usize,
-        files_to_copy: usize,
-        files_modified: usize,
-        bytes_to_copy: u64,
+        summary: DryRunSummary,
     ) -> DryRunProgress {
         DryRunProgress {
             phase,
             message: message.to_string(),
             current,
             total,
-            processed_bytes: bytes_to_copy,
-            total_bytes: bytes_to_copy,
-            summary: DryRunSummary {
-                total_files,
-                files_to_copy,
-                files_modified,
-                bytes_to_copy,
-            },
+            processed_bytes: summary.bytes_to_copy,
+            total_bytes: summary.bytes_to_copy,
+            summary,
         }
     }
 
@@ -658,7 +675,10 @@ mod integration_tests {
             extra_sources: Default::default(),
             skip_previously_copied: true,
         };
-        state.config_store.save_tasks(&[task]).expect("task should save");
+        state
+            .config_store
+            .save_tasks(&[task])
+            .expect("task should save");
         let key = crate::copy_history::CopyHistoryKey {
             name: "DSC00001.ARW".to_string(),
             size: 10,
@@ -890,24 +910,42 @@ mod integration_tests {
             let app = tauri::test::mock_app();
             let app_handle = app.handle();
             let candidate = build_conflict_candidate(
-                "photo.jpg", "/tmp/source/photo.jpg", "/tmp/target/photo.jpg", 30, 15,
+                "photo.jpg",
+                "/tmp/source/photo.jpg",
+                "/tmp/target/photo.jpg",
+                30,
+                15,
             );
-            let create = || create_conflict_review_session(
-                "task-attention", "Task Attention", Path::new("/tmp/source"),
-                Path::new("/tmp/target"), std::slice::from_ref(&candidate),
-                origin, &state, app_handle,
-            );
+            let create = || {
+                create_conflict_review_session(
+                    ConflictReviewContext {
+                        task_id: "task-attention",
+                        task_name: "Task Attention",
+                        source_root: Path::new("/tmp/source"),
+                        target_root: Path::new("/tmp/target"),
+                        candidates: std::slice::from_ref(&candidate),
+                        origin,
+                    },
+                    &state,
+                    app_handle,
+                )
+            };
             let session_id = create().await.expect("session must be retained");
-            let window = app_handle.get_webview_window("conflict-review")
+            let window = app_handle
+                .get_webview_window("conflict-review")
                 .expect("background conflict must open review");
             assert!(window.is_visible().unwrap());
             let opened_rx = listen_for_named_event::<serde_json::Value, _>(
-                app_handle, "conflict-review-open-session",
+                app_handle,
+                "conflict-review-open-session",
             );
             window.hide().unwrap();
             assert_eq!(create().await.as_deref(), Some(session_id.as_str()));
             assert!(window.is_visible().unwrap());
-            assert_eq!(opened_rx.recv_timeout(Duration::from_secs(1)).unwrap()["sessionId"], session_id);
+            assert_eq!(
+                opened_rx.recv_timeout(Duration::from_secs(1)).unwrap()["sessionId"],
+                session_id
+            );
             assert_eq!(app_handle.webview_windows().len(), 1);
         }
     }
@@ -918,20 +956,44 @@ mod integration_tests {
             let state = build_app_state();
             let app = tauri::test::mock_app();
             assert!(create_conflict_review_session(
-                "task-attention", "Task Attention", Path::new("/tmp/source"),
-                Path::new("/tmp/target"), &[], origin, &state, app.handle(),
-            ).await.is_none());
+                ConflictReviewContext {
+                    task_id: "task-attention",
+                    task_name: "Task Attention",
+                    source_root: Path::new("/tmp/source"),
+                    target_root: Path::new("/tmp/target"),
+                    candidates: &[],
+                    origin,
+                },
+                &state,
+                app.handle(),
+            )
+            .await
+            .is_none());
             assert!(app.handle().get_webview_window("conflict-review").is_none());
         }
         let state = build_app_state();
         let app = tauri::test::mock_app();
         let candidate = build_conflict_candidate(
-            "photo.jpg", "/tmp/source/photo.jpg", "/tmp/target/photo.jpg", 30, 15,
+            "photo.jpg",
+            "/tmp/source/photo.jpg",
+            "/tmp/target/photo.jpg",
+            30,
+            15,
         );
         assert!(create_conflict_review_session(
-            "task-attention", "Task Attention", Path::new("/tmp/source"),
-            Path::new("/tmp/target"), &[candidate], SyncOrigin::Manual, &state, app.handle(),
-        ).await.is_some());
+            ConflictReviewContext {
+                task_id: "task-attention",
+                task_name: "Task Attention",
+                source_root: Path::new("/tmp/source"),
+                target_root: Path::new("/tmp/target"),
+                candidates: &[candidate],
+                origin: SyncOrigin::Manual,
+            },
+            &state,
+            app.handle(),
+        )
+        .await
+        .is_some());
         assert!(app.handle().get_webview_window("conflict-review").is_none());
     }
 
@@ -1016,12 +1078,14 @@ mod integration_tests {
         ];
 
         let session_id = create_conflict_review_session(
-            "task-merge",
-            "Task Merge Updated",
-            &source_root,
-            &target_root,
-            &candidates,
-            SyncOrigin::Scheduled,
+            ConflictReviewContext {
+                task_id: "task-merge",
+                task_name: "Task Merge Updated",
+                source_root: &source_root,
+                target_root: &target_root,
+                candidates: &candidates,
+                origin: SyncOrigin::Scheduled,
+            },
             &state,
             &app_handle,
         )
@@ -1125,12 +1189,14 @@ mod integration_tests {
             10,
         )];
         let session_id = create_conflict_review_session(
-            "task-same",
-            "Same Task",
-            &PathBuf::from("/tmp/source-new"),
-            &PathBuf::from("/tmp/target-new"),
-            &candidates,
-            SyncOrigin::Manual,
+            ConflictReviewContext {
+                task_id: "task-same",
+                task_name: "Same Task",
+                source_root: &PathBuf::from("/tmp/source-new"),
+                target_root: &PathBuf::from("/tmp/target-new"),
+                candidates: &candidates,
+                origin: SyncOrigin::Manual,
+            },
             &state,
             &app_handle,
         )
@@ -1180,12 +1246,14 @@ mod integration_tests {
         )];
 
         let session_id = create_conflict_review_session(
-            "task-new",
-            "New Task",
-            &source_root,
-            &target_root,
-            &candidates,
-            SyncOrigin::Manual,
+            ConflictReviewContext {
+                task_id: "task-new",
+                task_name: "New Task",
+                source_root: &source_root,
+                target_root: &target_root,
+                candidates: &candidates,
+                origin: SyncOrigin::Manual,
+            },
             &state,
             &app_handle,
         )
@@ -1681,7 +1749,7 @@ mod integration_tests {
 
     #[tokio::test]
     async fn test_patch_sync_task_internal_rolls_back_keychain_when_second_secret_store_fails() {
-        let _guard = keychain_test_guard();
+        let _guard = keychain_test_guard().await;
         test_reset_keychain();
         let state = build_app_state();
         let existing_mount = build_network_mount();
@@ -1711,7 +1779,7 @@ mod integration_tests {
         };
         state
             .config_store
-            .save_tasks(&[existing_task.clone()])
+            .save_tasks(std::slice::from_ref(&existing_task))
             .expect("task should save");
         test_put_secret(
             "task-network-update",
@@ -1779,7 +1847,7 @@ mod integration_tests {
     #[tokio::test]
     async fn test_delete_sync_task_internal_rolls_back_config_and_keychain_when_secret_delete_fails(
     ) {
-        let _guard = keychain_test_guard();
+        let _guard = keychain_test_guard().await;
         test_reset_keychain();
         let state = build_app_state();
         let existing_task = SyncTaskRecord {
@@ -1808,7 +1876,7 @@ mod integration_tests {
         };
         state
             .config_store
-            .save_tasks(&[existing_task.clone()])
+            .save_tasks(std::slice::from_ref(&existing_task))
             .expect("task should save");
         test_put_secret(
             "task-network-delete",
@@ -2582,12 +2650,12 @@ mod integration_tests {
             &Vec::new()
         ));
         assert!(should_reconcile_runtime_watchers_for_volume_change(
-            &vec!["/Volumes/CARD".to_string()],
+            &["/Volumes/CARD".to_string()],
             &Vec::new()
         ));
         assert!(should_reconcile_runtime_watchers_for_volume_change(
             &Vec::new(),
-            &vec!["/Volumes/CARD".to_string()]
+            &["/Volumes/CARD".to_string()]
         ));
     }
 
@@ -3680,16 +3748,16 @@ mod integration_tests {
         )]);
         let settle_until = HashMap::new();
 
-        let selection = select_runtime_dispatch_candidate(
-            &queue,
-            &queued_set,
-            &syncing,
-            &watch_upstreams,
-            &source_keys,
-            &active_producers,
-            &settle_until,
-            Instant::now(),
-        );
+        let selection = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+            queue: &queue,
+            queued_set: &queued_set,
+            syncing_tasks: &syncing,
+            watch_upstreams: &watch_upstreams,
+            source_keys: &source_keys,
+            active_producers: &active_producers,
+            settle_until: &settle_until,
+            now: Instant::now(),
+        });
 
         assert!(selection.candidate_task_id.is_none());
         assert!(selection.next_deadline.is_none());
@@ -3714,16 +3782,16 @@ mod integration_tests {
             },
         )]);
 
-        let selection = select_runtime_dispatch_candidate(
-            &queue,
-            &queued_set,
-            &syncing,
-            &watch_upstreams,
-            &source_keys,
-            &active_producers,
-            &HashMap::new(),
-            Instant::now(),
-        );
+        let selection = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+            queue: &queue,
+            queued_set: &queued_set,
+            syncing_tasks: &syncing,
+            watch_upstreams: &watch_upstreams,
+            source_keys: &source_keys,
+            active_producers: &active_producers,
+            settle_until: &HashMap::new(),
+            now: Instant::now(),
+        });
 
         assert!(selection.candidate_task_id.is_none());
     }
@@ -3745,36 +3813,36 @@ mod integration_tests {
         let future_deadline = Instant::now() + Duration::from_millis(200);
         let settle_until = HashMap::from([(String::from("watch-a"), future_deadline)]);
 
-        let selection = select_runtime_dispatch_candidate(
-            &queue,
-            &queued_set,
-            &syncing,
-            &watch_upstreams,
-            &source_keys,
-            &active_producers,
-            &settle_until,
-            Instant::now(),
-        );
+        let selection = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+            queue: &queue,
+            queued_set: &queued_set,
+            syncing_tasks: &syncing,
+            watch_upstreams: &watch_upstreams,
+            source_keys: &source_keys,
+            active_producers: &active_producers,
+            settle_until: &settle_until,
+            now: Instant::now(),
+        });
 
         assert_eq!(selection.candidate_task_id.as_deref(), Some("watch-b"));
         assert_eq!(selection.next_deadline, Some(future_deadline));
 
-        let selection_after = select_runtime_dispatch_candidate(
-            &VecDeque::from([String::from("watch-a")]),
-            &HashSet::from([String::from("watch-a")]),
-            &HashSet::new(),
-            &HashMap::new(),
-            &HashMap::from([(
+        let selection_after = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+            queue: &VecDeque::from([String::from("watch-a")]),
+            queued_set: &HashSet::from([String::from("watch-a")]),
+            syncing_tasks: &HashSet::new(),
+            watch_upstreams: &HashMap::new(),
+            source_keys: &HashMap::from([(
                 String::from("watch-a"),
                 vec![String::from("/media/incoming")],
             )]),
-            &HashMap::new(),
-            &HashMap::from([(
+            active_producers: &HashMap::new(),
+            settle_until: &HashMap::from([(
                 String::from("watch-a"),
                 Instant::now() - Duration::from_millis(1),
             )]),
-            Instant::now(),
-        );
+            now: Instant::now(),
+        });
 
         assert_eq!(
             selection_after.candidate_task_id.as_deref(),
@@ -3798,16 +3866,16 @@ mod integration_tests {
             (String::from("watch-b"), vec![String::from("/camera")]),
         ]);
 
-        let selection = select_runtime_dispatch_candidate(
-            &queue,
-            &queued_set,
-            &syncing,
-            &upstreams,
-            &source_keys,
-            &HashMap::new(),
-            &HashMap::new(),
-            Instant::now(),
-        );
+        let selection = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+            queue: &queue,
+            queued_set: &queued_set,
+            syncing_tasks: &syncing,
+            watch_upstreams: &upstreams,
+            source_keys: &source_keys,
+            active_producers: &HashMap::new(),
+            settle_until: &HashMap::new(),
+            now: Instant::now(),
+        });
 
         assert_eq!(selection.candidate_task_id.as_deref(), Some("watch-a"));
     }
@@ -4495,19 +4563,19 @@ mod integration_tests {
         let target = base.path().join("target");
         std::fs::create_dir_all(&target).expect("target directory should be created");
 
-        let result = sync_dry_run_internal(
-            None,
-            None,
-            "task-1".to_string(),
-            base.path().join("missing-source"),
+        let result = sync_dry_run_internal(DryRunRequest {
+            app: None,
+            diff_batch_channel: None,
+            task_id: "task-1".to_string(),
+            source: base.path().join("missing-source"),
             target,
-            false,
-            Vec::new(),
-            None,
-            &state,
-            None,
-            None,
-        )
+            checksum_mode: false,
+            exclude_patterns: Vec::new(),
+            save_rule: None,
+            state: &state,
+            external_cancel_token: None,
+            mcp_job_id: None,
+        })
         .await;
 
         assert!(result.is_err());
@@ -4532,8 +4600,18 @@ mod integration_tests {
     fn test_dry_run_live_state_throttles_progress_and_flushes_timed_batches() {
         let live = DryRunLiveState::new();
         let base = Instant::now();
-        let scan_progress =
-            build_dry_run_progress(DryRunPhase::ScanningSource, "scanning", 1, 0, 1, 0, 0, 0);
+        let scan_progress = build_dry_run_progress(
+            DryRunPhase::ScanningSource,
+            "scanning",
+            1,
+            0,
+            DryRunSummary {
+                total_files: 1,
+                files_to_copy: 0,
+                files_modified: 0,
+                bytes_to_copy: 0,
+            },
+        );
 
         let (first_progress, first_batch) = live.record_progress(scan_progress.clone(), base);
         assert_eq!(
@@ -4549,8 +4627,18 @@ mod integration_tests {
         assert!(second_progress.is_none());
         assert!(second_batch.is_none());
 
-        let compare_progress =
-            build_dry_run_progress(DryRunPhase::Comparing, "compare", 2, 3, 3, 2, 1, 4096);
+        let compare_progress = build_dry_run_progress(
+            DryRunPhase::Comparing,
+            "compare",
+            2,
+            3,
+            DryRunSummary {
+                total_files: 3,
+                files_to_copy: 2,
+                files_modified: 1,
+                bytes_to_copy: 4096,
+            },
+        );
         let diff_a = FileDiff {
             path: PathBuf::from("b.txt"),
             kind: FileDiffKind::New,
@@ -4599,8 +4687,18 @@ mod integration_tests {
     #[test]
     fn test_dry_run_live_state_flushes_on_batch_size_limit() {
         let live = DryRunLiveState::new();
-        let progress =
-            build_dry_run_progress(DryRunPhase::Comparing, "compare", 50, 50, 50, 50, 0, 1024);
+        let progress = build_dry_run_progress(
+            DryRunPhase::Comparing,
+            "compare",
+            50,
+            50,
+            DryRunSummary {
+                total_files: 50,
+                files_to_copy: 50,
+                files_modified: 0,
+                bytes_to_copy: 1024,
+            },
+        );
 
         let mut batch = None;
         for index in 0..50 {
@@ -4723,19 +4821,19 @@ mod integration_tests {
         std::fs::write(source.join("b.txt"), b"bbb").expect("should write b.txt");
         std::fs::write(source.join("a.txt"), b"aaa").expect("should write a.txt");
 
-        let result = sync_dry_run_internal(
-            None,
-            None,
-            "task-1".to_string(),
-            source.clone(),
-            target.clone(),
-            false,
-            Vec::new(),
-            None,
-            &state,
-            None,
-            None,
-        )
+        let result = sync_dry_run_internal(DryRunRequest {
+            app: None,
+            diff_batch_channel: None,
+            task_id: "task-1".to_string(),
+            source: source.clone(),
+            target: target.clone(),
+            checksum_mode: false,
+            exclude_patterns: Vec::new(),
+            save_rule: None,
+            state: &state,
+            external_cancel_token: None,
+            mcp_job_id: None,
+        })
         .await
         .expect("dry run should succeed");
 
@@ -4758,19 +4856,19 @@ mod integration_tests {
         std::fs::create_dir_all(&target).expect("target directory should be created");
 
         std::fs::write(source.join("a.txt"), b"aaa").expect("should write a.txt");
-        sync_dry_run_internal(
-            None,
-            None,
-            "task-1".to_string(),
-            source.clone(),
-            target.clone(),
-            false,
-            Vec::new(),
-            None,
-            &state,
-            None,
-            None,
-        )
+        sync_dry_run_internal(DryRunRequest {
+            app: None,
+            diff_batch_channel: None,
+            task_id: "task-1".to_string(),
+            source: source.clone(),
+            target: target.clone(),
+            checksum_mode: false,
+            exclude_patterns: Vec::new(),
+            save_rule: None,
+            state: &state,
+            external_cancel_token: None,
+            mcp_job_id: None,
+        })
         .await
         .expect("first dry run should succeed");
 
@@ -4791,19 +4889,19 @@ mod integration_tests {
         std::fs::remove_file(source.join("a.txt")).expect("should remove a.txt");
         std::fs::write(source.join("b.txt"), b"bbb").expect("should write b.txt");
 
-        sync_dry_run_internal(
-            None,
-            None,
-            "task-1".to_string(),
-            source.clone(),
-            target.clone(),
-            false,
-            Vec::new(),
-            None,
-            &state,
-            None,
-            None,
-        )
+        sync_dry_run_internal(DryRunRequest {
+            app: None,
+            diff_batch_channel: None,
+            task_id: "task-1".to_string(),
+            source: source.clone(),
+            target: target.clone(),
+            checksum_mode: false,
+            exclude_patterns: Vec::new(),
+            save_rule: None,
+            state: &state,
+            external_cancel_token: None,
+            mcp_job_id: None,
+        })
         .await
         .expect("second dry run should succeed");
 
@@ -4842,19 +4940,19 @@ mod integration_tests {
             .cloned()
             .expect("by-type preset");
 
-        let result = sync_dry_run_internal(
-            None,
-            None,
-            "task-1".to_string(),
-            source.clone(),
-            target.clone(),
-            false,
-            Vec::new(),
-            Some(by_type.clone()),
-            &state,
-            None,
-            None,
-        )
+        let result = sync_dry_run_internal(DryRunRequest {
+            app: None,
+            diff_batch_channel: None,
+            task_id: "task-1".to_string(),
+            source: source.clone(),
+            target: target.clone(),
+            checksum_mode: false,
+            exclude_patterns: Vec::new(),
+            save_rule: Some(by_type.clone()),
+            state: &state,
+            external_cancel_token: None,
+            mcp_job_id: None,
+        })
         .await
         .expect("dry run should succeed");
         assert_eq!(result.diffs.len(), 1);
@@ -4876,14 +4974,16 @@ mod integration_tests {
         let target_raw = target.to_string_lossy().to_string();
         validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            Some(&by_type),
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: Some(&by_type),
+            },
             None,
         )
         .await
@@ -4894,14 +4994,16 @@ mod integration_tests {
         edited.category_names.image = "Pictures".to_string();
         let error = validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            Some(&edited),
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: Some(&edited),
+            },
             None,
         )
         .await
@@ -4913,14 +5015,16 @@ mod integration_tests {
         std::fs::write(target.join("Photo/DSC00001.JPG"), b"jpg").expect("write target jpg");
         let error = validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            Some(&by_type),
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: Some(&by_type),
+            },
             None,
         )
         .await
@@ -5067,14 +5171,16 @@ mod integration_tests {
         let source_raw = source.to_string_lossy().to_string();
         let target_raw = target.to_string_lossy().to_string();
         let mut artifact = build_dry_run_artifact(
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             &dry_run,
             &conflicts,
         )
@@ -5119,7 +5225,9 @@ mod integration_tests {
             "{}; run the sync again",
             crate::sync_engine::engine::SKIP_TARGET_CHANGED_ERROR
         );
-        assert!(stale_aware_copy_error(skipped.clone(), true).starts_with(DRY_RUN_ARTIFACT_STALE_ERROR));
+        assert!(
+            stale_aware_copy_error(skipped.clone(), true).starts_with(DRY_RUN_ARTIFACT_STALE_ERROR)
+        );
         assert!(stale_aware_copy_error(target, true).starts_with(DRY_RUN_ARTIFACT_STALE_ERROR));
         // 캐시 없이 실행했으면 다시 실행하면 새로 비교하므로 그대로 둔다.
         assert_eq!(stale_aware_copy_error(skipped.clone(), false), skipped);
@@ -5148,14 +5256,16 @@ mod integration_tests {
         let source_raw = source.to_string_lossy().to_string();
         let target_raw = target.to_string_lossy().to_string();
         let artifact = build_dry_run_artifact(
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             &dry_run,
             &conflicts,
         )
@@ -5164,14 +5274,16 @@ mod integration_tests {
 
         validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             None,
         )
         .await
@@ -5182,14 +5294,16 @@ mod integration_tests {
 
         let error = validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             None,
         )
         .await
@@ -5215,14 +5329,16 @@ mod integration_tests {
         let source_raw = source.to_string_lossy().to_string();
         let target_raw = missing_target.to_string_lossy().to_string();
         let artifact = build_dry_run_artifact(
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &missing_target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &missing_target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             &dry_run,
             &conflicts,
         )
@@ -5234,14 +5350,16 @@ mod integration_tests {
 
         let error = validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &missing_target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &missing_target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             None,
         )
         .await
@@ -5276,14 +5394,16 @@ mod integration_tests {
         let source_raw = source.to_string_lossy().to_string();
         let target_raw = target.to_string_lossy().to_string();
         let artifact = build_dry_run_artifact(
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             &dry_run,
             &conflicts,
         )
@@ -5295,14 +5415,16 @@ mod integration_tests {
 
         let error = validate_dry_run_artifact(
             &artifact,
-            &source_raw,
-            &target_raw,
-            &source,
-            &[],
-            &target,
-            false,
-            &[],
-            None,
+            DryRunArtifactContext {
+                raw_source: &source_raw,
+                raw_target: &target_raw,
+                source: &source,
+                extra_sources: &[],
+                target: &target,
+                checksum_mode: false,
+                exclude_patterns: &[],
+                save_rule: None,
+            },
             Some(&cancel_token),
         )
         .await

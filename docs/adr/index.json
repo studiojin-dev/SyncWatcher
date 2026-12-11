@@ -1,5 +1,20 @@
 [
   {
+    "id": "ADR-20261211-0041-THM",
+    "title": "Sony video thumbnail exclusion in camera presets",
+    "tags": [
+      "sync-task",
+      "save-rules",
+      "camera",
+      "sync-engine",
+      "dry-run"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-11",
+    "tldr": "Skip Sony M4ROOT/THMBNL JPEG thumbnails in the four built-in camera save presets, before target planning, while preserving photos, mirroring and custom templates.",
+    "path": "docs/adr/ADR-20261211-0041-THM-sony-video-thumbnail-exclusion-in-camera-presets.md"
+  },
+  {
     "id": "ADR-20261121-0040-CPH",
     "title": "Per-task copy history to skip previously copied media",
     "tags": [

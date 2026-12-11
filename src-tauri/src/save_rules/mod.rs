@@ -290,6 +290,20 @@ pub const PRESET_CAMERA_BY_DATE_TYPE: &str = "camera-by-date-type";
 pub const PRESET_CAMERA_BY_DATE: &str = "camera-by-date";
 pub const PRESET_CAMERA_DATED_FILENAMES: &str = "camera-dated-filenames";
 
+impl SaveRuleTemplateRecord {
+    /// 기본 카메라 가져오기 템플릿에만 적용하는 제외 정책 (ADR-0041).
+    /// ID로 식별해 표시 이름이나 저장 경로를 편집해도 정책을 유지한다.
+    pub(crate) fn excludes_source_file(&self, source_path: &Path) -> bool {
+        matches!(
+            self.id.as_str(),
+            PRESET_CAMERA_BY_TYPE
+                | PRESET_CAMERA_BY_DATE_TYPE
+                | PRESET_CAMERA_BY_DATE
+                | PRESET_CAMERA_DATED_FILENAMES
+        ) && classify::is_sony_video_thumbnail(source_path)
+    }
+}
+
 fn camera_rules(folder_prefix: &str, file_name: &str) -> Vec<SaveRule> {
     let folder = |category_folder: &str| {
         if folder_prefix.is_empty() {
