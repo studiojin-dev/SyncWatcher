@@ -61,8 +61,8 @@ use config_store::{
     SettingsEnvelope, SourceIdentitySnapshot, SyncTaskEnvelope, SyncTaskRecord, SyncTasksEnvelope,
     UpdateSettingsPayload, UpdateSyncTaskRequest,
 };
-use copy_history::{CopyHistoryLedger, CopyHistoryStore};
 use control_plane::{ControlPlaneHandle, ControlPlaneRequest, ControlPlaneResponse};
+use copy_history::{CopyHistoryLedger, CopyHistoryStore};
 use distribution::{AppStoreUpdateCheckResult, DistributionInfo};
 use license::generate_licenses_report;
 use logging::{
@@ -1699,7 +1699,7 @@ fn emit_sync_session_finished(app: &tauri::AppHandle, event: &SyncSessionFinishe
 fn dry_run_progress_event(task_id: &str, progress: &DryRunProgress) -> DryRunProgressEvent {
     DryRunProgressEvent {
         task_id: task_id.to_string(),
-        phase: progress.phase.clone(),
+        phase: progress.phase,
         message: progress.message.clone(),
         current: progress.current,
         total: progress.total,
@@ -1753,19 +1753,34 @@ fn try_update_mcp_progress_from_sync_event(
     }
 }
 
-fn handle_live_sync_progress(
-    progress_state: &SyncProgressState,
-    task_id_for_log: &str,
-    app_for_log: &tauri::AppHandle,
-    log_manager: &LogManager,
-    recurring_history_detail_entries: &Arc<StdMutex<Vec<RecurringScheduleHistoryDetailEntry>>>,
-    task_id_for_progress: &str,
+struct LiveSyncProgressContext<'a> {
+    progress_state: &'a SyncProgressState,
+    task_id_for_log: &'a str,
+    app_for_log: &'a tauri::AppHandle,
+    log_manager: &'a LogManager,
+    recurring_history_detail_entries: &'a Arc<StdMutex<Vec<RecurringScheduleHistoryDetailEntry>>>,
+    task_id_for_progress: &'a str,
     progress_origin: SyncEventOrigin,
-    app_for_progress: &tauri::AppHandle,
-    mcp_jobs: &McpJobRegistry,
-    mcp_job_id: Option<&str>,
-    progress: &sync_engine::types::SyncProgress,
-) {
+    app_for_progress: &'a tauri::AppHandle,
+    mcp_jobs: &'a McpJobRegistry,
+    mcp_job_id: Option<&'a str>,
+    progress: &'a sync_engine::types::SyncProgress,
+}
+
+fn handle_live_sync_progress(context: LiveSyncProgressContext<'_>) {
+    let LiveSyncProgressContext {
+        progress_state,
+        task_id_for_log,
+        app_for_log,
+        log_manager,
+        recurring_history_detail_entries,
+        task_id_for_progress,
+        progress_origin,
+        app_for_progress,
+        mcp_jobs,
+        mcp_job_id,
+        progress,
+    } = context;
     if let Some(current) = &progress.current_file {
         if let Some(category) = progress_phase_to_log_category(&progress.phase) {
             if progress_state.should_update_file(&category, current) {
@@ -1824,23 +1839,8 @@ fn mcp_progress_from_dry_run(progress: &DryRunProgress) -> McpJobProgress {
 
 fn emit_runtime_auto_unmount_request(
     app: &tauri::AppHandle,
-    task_id: &str,
-    task_name: &str,
-    source: &str,
-    extra_sources: Vec<String>,
-    files_copied: u64,
-    bytes_copied: u64,
-    reason: &str,
+    event: RuntimeAutoUnmountRequestEvent,
 ) {
-    let event = RuntimeAutoUnmountRequestEvent {
-        task_id: task_id.to_string(),
-        task_name: task_name.to_string(),
-        source: source.to_string(),
-        extra_sources,
-        files_copied,
-        bytes_copied,
-        reason: reason.to_string(),
-    };
     let _ = app.emit("runtime-auto-unmount-request", &event);
 }
 
@@ -1964,18 +1964,32 @@ async fn load_dry_run_artifact(task_id: &str, state: &AppState) -> Option<DryRun
     artifacts.get(task_id).cloned()
 }
 
-async fn build_dry_run_artifact(
-    raw_source: &str,
-    raw_target: &str,
-    source: &Path,
-    extra_sources: &[ExtraSourcePath],
-    target: &Path,
+struct DryRunArtifactContext<'a> {
+    raw_source: &'a str,
+    raw_target: &'a str,
+    source: &'a Path,
+    extra_sources: &'a [ExtraSourcePath],
+    target: &'a Path,
     checksum_mode: bool,
-    exclude_patterns: &[String],
-    save_rule: Option<&SaveRuleTemplateRecord>,
+    exclude_patterns: &'a [String],
+    save_rule: Option<&'a SaveRuleTemplateRecord>,
+}
+
+async fn build_dry_run_artifact(
+    context: DryRunArtifactContext<'_>,
     result: &DryRunResult,
     target_newer_conflicts: &[TargetNewerConflictCandidate],
 ) -> Result<DryRunArtifact, String> {
+    let DryRunArtifactContext {
+        raw_source,
+        raw_target,
+        source,
+        extra_sources,
+        target,
+        checksum_mode,
+        exclude_patterns,
+        save_rule,
+    } = context;
     let canonical_source_root = resolve_existing_canonical_dir(source, "source").await?;
     let target_snapshot_root = resolve_target_snapshot_root(target).await?;
     let (source_root, target_root) =
@@ -2082,16 +2096,19 @@ fn ensure_dry_run_artifact_copy_history_matches(
 
 async fn validate_dry_run_artifact(
     artifact: &DryRunArtifact,
-    raw_source: &str,
-    raw_target: &str,
-    source: &Path,
-    extra_sources: &[ExtraSourcePath],
-    target: &Path,
-    checksum_mode: bool,
-    exclude_patterns: &[String],
-    save_rule: Option<&SaveRuleTemplateRecord>,
+    context: DryRunArtifactContext<'_>,
     cancel_token: Option<&CancellationToken>,
 ) -> Result<(), String> {
+    let DryRunArtifactContext {
+        raw_source,
+        raw_target,
+        source,
+        extra_sources,
+        target,
+        checksum_mode,
+        exclude_patterns,
+        save_rule,
+    } = context;
     if cancel_token.is_some_and(CancellationToken::is_cancelled) {
         return Err(SYNC_CANCELLED_BY_USER_ERROR.to_string());
     }
@@ -3336,15 +3353,9 @@ fn composite_candidate_matches(
     Some(evidence)
 }
 
-fn select_unique_volume<'a>(
-    matches: Vec<(
-        &'a system_integration::VolumeInfo,
-        Vec<RecommendationEvidence>,
-    )>,
-) -> Option<(
-    &'a system_integration::VolumeInfo,
-    Vec<RecommendationEvidence>,
-)> {
+fn select_unique_volume(
+    matches: Vec<(&system_integration::VolumeInfo, Vec<RecommendationEvidence>)>,
+) -> Option<(&system_integration::VolumeInfo, Vec<RecommendationEvidence>)> {
     if matches.len() == 1 {
         matches.into_iter().next()
     } else {
@@ -3639,7 +3650,12 @@ fn persist_task_copy_history(task_id: &str, ledger: &CopyHistoryLedger, state: &
             .config_store
             .read_tasks()
             .map(|tasks| tasks.iter().any(|task| task.id == task_id))
-            .map_err(|error| format!("could not confirm the task still exists: {}", error.message()))
+            .map_err(|error| {
+                format!(
+                    "could not confirm the task still exists: {}",
+                    error.message()
+                )
+            })
     };
     if let Err(error) = state
         .copy_history_store
@@ -3874,24 +3890,24 @@ async fn run_due_recurring_schedule(
         resolve_runtime_save_rule(&runtime_task, &config.save_rule_templates)
     };
 
-    let result = execute_sync_internal(
-        task.id.clone(),
-        task.name.clone(),
-        PathBuf::from(task.source.clone()),
-        PathBuf::from(task.target.clone()),
-        schedule.checksum_mode,
-        task.verify_after_copy,
+    let result = execute_sync_internal(SyncExecutionRequest {
+        task_id: task.id.clone(),
+        task_name: task.name.clone(),
+        source: PathBuf::from(task.source.clone()),
+        target: PathBuf::from(task.target.clone()),
+        checksum_mode: schedule.checksum_mode,
+        verify_after_copy: task.verify_after_copy,
         exclude_patterns,
         save_rule,
         app,
-        state.clone(),
-        false,
-        SyncOrigin::Scheduled,
-        None,
-        None,
-        None,
-        None,
-    )
+        state: state.clone(),
+        sync_slot_pre_acquired: false,
+        sync_origin: SyncOrigin::Scheduled,
+        external_cancel_token: None,
+        mcp_job_id: None,
+        file_batch_channel: None,
+        prepared_dry_run_artifact: None,
+    })
     .await;
 
     let finished_at = Utc::now();
@@ -5190,16 +5206,30 @@ fn schedule_runtime_watch_reconcile_for_volume_change(app: tauri::AppHandle, sta
     });
 }
 
-fn select_runtime_dispatch_candidate(
-    queue: &VecDeque<String>,
-    queued_set: &HashSet<String>,
-    syncing_tasks: &HashSet<String>,
-    watch_upstreams: &HashMap<String, HashSet<String>>,
-    source_keys: &HashMap<String, Vec<String>>,
-    active_producers: &HashMap<String, RuntimeActiveProducer>,
-    settle_until: &HashMap<String, Instant>,
+struct RuntimeDispatchContext<'a> {
+    queue: &'a VecDeque<String>,
+    queued_set: &'a HashSet<String>,
+    syncing_tasks: &'a HashSet<String>,
+    watch_upstreams: &'a HashMap<String, HashSet<String>>,
+    source_keys: &'a HashMap<String, Vec<String>>,
+    active_producers: &'a HashMap<String, RuntimeActiveProducer>,
+    settle_until: &'a HashMap<String, Instant>,
     now: Instant,
+}
+
+fn select_runtime_dispatch_candidate(
+    context: RuntimeDispatchContext<'_>,
 ) -> RuntimeDispatchSelection {
+    let RuntimeDispatchContext {
+        queue,
+        queued_set,
+        syncing_tasks,
+        watch_upstreams,
+        source_keys,
+        active_producers,
+        settle_until,
+        now,
+    } = context;
     let mut next_deadline: Option<Instant> = None;
 
     for task_id in queue {
@@ -5329,16 +5359,16 @@ fn schedule_runtime_sync_dispatcher(app: tauri::AppHandle, state: AppState) {
                 continue;
             }
 
-            let selection = select_runtime_dispatch_candidate(
-                &queue,
-                &queued_set,
-                &syncing_tasks,
-                &watch_upstreams,
-                &source_keys,
-                &active_producers,
-                &settle_until,
-                Instant::now(),
-            );
+            let selection = select_runtime_dispatch_candidate(RuntimeDispatchContext {
+                queue: &queue,
+                queued_set: &queued_set,
+                syncing_tasks: &syncing_tasks,
+                watch_upstreams: &watch_upstreams,
+                source_keys: &source_keys,
+                active_producers: &active_producers,
+                settle_until: &settle_until,
+                now: Instant::now(),
+            });
 
             let Some(task_id) = selection.candidate_task_id else {
                 if let Some(deadline) = selection.next_deadline {
@@ -5736,16 +5766,28 @@ fn decide_runtime_auto_unmount(
     RuntimeAutoUnmountDecision::UnmountNow
 }
 
-async fn create_conflict_review_session<R: tauri::Runtime>(
-    task_id: &str,
-    task_name: &str,
-    source_root: &Path,
-    target_root: &Path,
-    candidates: &[TargetNewerConflictCandidate],
+struct ConflictReviewContext<'a> {
+    task_id: &'a str,
+    task_name: &'a str,
+    source_root: &'a Path,
+    target_root: &'a Path,
+    candidates: &'a [TargetNewerConflictCandidate],
     origin: SyncOrigin,
+}
+
+async fn create_conflict_review_session<R: tauri::Runtime>(
+    context: ConflictReviewContext<'_>,
     state: &AppState,
     app: &tauri::AppHandle<R>,
 ) -> Option<String> {
+    let ConflictReviewContext {
+        task_id,
+        task_name,
+        source_root,
+        target_root,
+        candidates,
+        origin,
+    } = context;
     if candidates.is_empty() {
         return None;
     }
@@ -5919,7 +5961,7 @@ async fn maybe_notify_conflict_for_watch(
             .notification()
             .builder()
             .title("SyncWatcher")
-            .body(&format!(
+            .body(format!(
                 "Watch conflict detected in '{}': {} file(s) need review.",
                 task_name, conflict_count
             ))
@@ -5927,7 +5969,7 @@ async fn maybe_notify_conflict_for_watch(
     }
 }
 
-async fn execute_sync_internal(
+struct SyncExecutionRequest {
     task_id: String,
     task_name: String,
     source: PathBuf,
@@ -5944,7 +5986,29 @@ async fn execute_sync_internal(
     mcp_job_id: Option<String>,
     file_batch_channel: Option<Channel<SyncFileBatchEvent>>,
     prepared_dry_run_artifact: Option<DryRunArtifact>,
+}
+
+async fn execute_sync_internal(
+    context: SyncExecutionRequest,
 ) -> Result<SyncExecutionResult, SyncExecutionFailure> {
+    let SyncExecutionRequest {
+        task_id,
+        task_name,
+        source,
+        target,
+        checksum_mode,
+        verify_after_copy,
+        exclude_patterns,
+        save_rule,
+        app,
+        state,
+        sync_slot_pre_acquired,
+        sync_origin,
+        external_cancel_token,
+        mcp_job_id,
+        file_batch_channel,
+        prepared_dry_run_artifact,
+    } = context;
     if !sync_slot_pre_acquired && !acquire_sync_slot(&task_id, &state).await {
         return Err(SyncExecutionFailure::new(
             "Task is already syncing".to_string(),
@@ -6040,12 +6104,12 @@ async fn execute_sync_internal(
             let task_id_for_file_batch = task_id.clone();
             let app_for_file_batch = app.clone();
             let file_batch_channel_for_file_batch = file_batch_channel.clone();
-            let sync_event_origin_for_file_batch = sync_event_origin_value.clone();
+            let sync_event_origin_for_file_batch = sync_event_origin_value;
             let sync_live_state_for_file_batch = sync_live_state.clone();
             let task_id_for_progress = task_id.clone();
             let app_for_progress = app.clone();
             let mcp_jobs_for_progress = mcp_jobs.clone();
-            let sync_event_origin_for_progress = sync_event_origin_value.clone();
+            let sync_event_origin_for_progress = sync_event_origin_value;
 
             let operation_result = async {
                 let (dry_run_plan, target_newer_conflicts) =
@@ -6065,7 +6129,7 @@ async fn execute_sync_internal(
                     };
                     let validating_event = sync_progress_event(
                         &task_id,
-                        sync_event_origin_value.clone(),
+                        sync_event_origin_value,
                         &validating_progress,
                     );
                     emit_sync_progress(&app, &validating_event);
@@ -6077,14 +6141,16 @@ async fn execute_sync_internal(
 
                     validate_dry_run_artifact(
                         artifact,
-                        &requested_source,
-                        &requested_target,
-                        &source,
-                        &extra_sources,
-                        &target,
-                        checksum_mode,
-                        &options.exclude_patterns,
-                        options.save_rule.as_ref(),
+                        DryRunArtifactContext {
+                            raw_source: &requested_source,
+                            raw_target: &requested_target,
+                            source: &source,
+                            extra_sources: &extra_sources,
+                            target: &target,
+                            checksum_mode,
+                            exclude_patterns: &options.exclude_patterns,
+                            save_rule: options.save_rule.as_ref(),
+                        },
                         Some(&cancel_token),
                     )
                     .await
@@ -6107,7 +6173,7 @@ async fn execute_sync_internal(
                     };
                     let validated_event = sync_progress_event(
                         &task_id,
-                        sync_event_origin_value.clone(),
+                        sync_event_origin_value,
                         &validated_progress,
                     );
                     emit_sync_progress(&app, &validated_event);
@@ -6129,25 +6195,25 @@ async fn execute_sync_internal(
                         let app_for_progress_plan = app_for_progress.clone();
                         let mcp_jobs_for_plan = mcp_jobs_for_progress.clone();
                         let mcp_job_id_for_plan = mcp_job_id_for_progress.clone();
-                        let sync_origin_for_plan = sync_event_origin_for_progress.clone();
+                        let sync_origin_for_plan = sync_event_origin_for_progress;
                         engine
                             .prepare_sync_plan_with_progress_and_cancel(
                                 &options,
                                 cancel_token.clone(),
                                 move |progress| {
-                                    handle_live_sync_progress(
-                                        &progress_state_for_plan,
-                                        &task_id_for_log_plan,
-                                        &app_for_log_plan,
-                                        &log_manager_for_plan,
-                                        &recurring_entries_for_plan,
-                                        &task_id_for_progress_plan,
-                                        sync_origin_for_plan.clone(),
-                                        &app_for_progress_plan,
-                                        &mcp_jobs_for_plan,
-                                        mcp_job_id_for_plan.as_deref(),
-                                        &progress,
-                                    );
+                                    handle_live_sync_progress(LiveSyncProgressContext {
+                                        progress_state: &progress_state_for_plan,
+                                        task_id_for_log: &task_id_for_log_plan,
+                                        app_for_log: &app_for_log_plan,
+                                        log_manager: &log_manager_for_plan,
+                                        recurring_history_detail_entries: &recurring_entries_for_plan,
+                                        task_id_for_progress: &task_id_for_progress_plan,
+                                        progress_origin: sync_origin_for_plan,
+                                        app_for_progress: &app_for_progress_plan,
+                                        mcp_jobs: &mcp_jobs_for_plan,
+                                        mcp_job_id: mcp_job_id_for_plan.as_deref(),
+                                        progress: &progress,
+                                    });
                                 },
                                 |_, _| {},
                             )
@@ -6192,28 +6258,28 @@ async fn execute_sync_internal(
                         let app_for_progress_copy = app_for_progress.clone();
                         let mcp_jobs_for_copy = mcp_jobs_for_progress.clone();
                         let mcp_job_id_for_copy = mcp_job_id_for_progress.clone();
-                        let sync_origin_for_copy = sync_event_origin_for_progress.clone();
+                        let sync_origin_for_copy = sync_event_origin_for_progress;
                         move |progress| {
-                            handle_live_sync_progress(
-                                &progress_state_for_copy,
-                                &task_id_for_log_copy,
-                                &app_for_log_copy,
-                                &log_manager_for_copy,
-                                &recurring_entries_for_copy,
-                                &task_id_for_progress_copy,
-                                sync_origin_for_copy.clone(),
-                                &app_for_progress_copy,
-                                &mcp_jobs_for_copy,
-                                mcp_job_id_for_copy.as_deref(),
-                                &progress,
-                            );
+                            handle_live_sync_progress(LiveSyncProgressContext {
+                                progress_state: &progress_state_for_copy,
+                                task_id_for_log: &task_id_for_log_copy,
+                                app_for_log: &app_for_log_copy,
+                                log_manager: &log_manager_for_copy,
+                                recurring_history_detail_entries: &recurring_entries_for_copy,
+                                task_id_for_progress: &task_id_for_progress_copy,
+                                progress_origin: sync_origin_for_copy,
+                                app_for_progress: &app_for_progress_copy,
+                                mcp_jobs: &mcp_jobs_for_copy,
+                                mcp_job_id: mcp_job_id_for_copy.as_deref(),
+                                progress: &progress,
+                            });
                         }
                     }, move |entry| {
                         let now = Instant::now();
                         if let Some(entries) = sync_live_state_for_file_batch.record_entry(entry, now) {
                             let event = SyncFileBatchEvent {
                                 task_id: task_id_for_file_batch.clone(),
-                                origin: sync_event_origin_for_file_batch.clone(),
+                                origin: sync_event_origin_for_file_batch,
                                 entries,
                             };
                             emit_sync_file_batch(
@@ -6226,7 +6292,7 @@ async fn execute_sync_internal(
                         if let Some(entries) = sync_live_state.flush_pending_entries() {
                             let event = SyncFileBatchEvent {
                                 task_id: task_id.clone(),
-                                origin: sync_event_origin_value.clone(),
+                                origin: sync_event_origin_value,
                                 entries,
                             };
                             emit_sync_file_batch(&app, file_batch_channel.as_ref(), &event);
@@ -6248,7 +6314,7 @@ async fn execute_sync_internal(
                         if let Some(entries) = sync_live_state.flush_pending_entries() {
                             let event = SyncFileBatchEvent {
                                 task_id: task_id.clone(),
-                                origin: sync_event_origin_value.clone(),
+                                origin: sync_event_origin_value,
                                 entries,
                             };
                             emit_sync_file_batch(&app, file_batch_channel.as_ref(), &event);
@@ -6313,12 +6379,14 @@ async fn execute_sync_internal(
                         }
 
                         let conflict_session_id = create_conflict_review_session(
-                            &task_id,
-                            &task_name,
-                            &source,
-                            &target,
-                            &target_newer_conflicts,
-                            sync_origin,
+                            ConflictReviewContext {
+                                task_id: &task_id,
+                                task_name: &task_name,
+                                source_root: &source,
+                                target_root: &target,
+                                candidates: &target_newer_conflicts,
+                                origin: sync_origin,
+                            },
                             &state,
                             &app,
                         )
@@ -6537,24 +6605,24 @@ async fn runtime_sync_task(task_id: String, app: tauri::AppHandle, state: AppSta
 
     let exclude_patterns = resolve_runtime_exclude_patterns(&task, &runtime_config.exclusion_sets);
     let save_rule = resolve_runtime_save_rule(&task, &runtime_config.save_rule_templates);
-    let result = execute_sync_internal(
-        task.id.clone(),
-        task.name.clone(),
-        PathBuf::from(task.source.clone()),
-        PathBuf::from(task.target.clone()),
-        task.checksum_mode,
-        task.verify_after_copy,
+    let result = execute_sync_internal(SyncExecutionRequest {
+        task_id: task.id.clone(),
+        task_name: task.name.clone(),
+        source: PathBuf::from(task.source.clone()),
+        target: PathBuf::from(task.target.clone()),
+        checksum_mode: task.checksum_mode,
+        verify_after_copy: task.verify_after_copy,
         exclude_patterns,
         save_rule,
-        app.clone(),
-        state.clone(),
-        true,
-        SyncOrigin::Watch,
-        None,
-        None,
-        None,
-        None,
-    )
+        app: app.clone(),
+        state: state.clone(),
+        sync_slot_pre_acquired: true,
+        sync_origin: SyncOrigin::Watch,
+        external_cancel_token: None,
+        mcp_job_id: None,
+        file_batch_channel: None,
+        prepared_dry_run_artifact: None,
+    })
     .await;
 
     if let Ok(exec_result) = &result {
@@ -6594,13 +6662,15 @@ async fn runtime_sync_task(task_id: String, app: tauri::AppHandle, state: AppSta
                 );
                 emit_runtime_auto_unmount_request(
                     &app,
-                    &task.id,
-                    &task.name,
-                    &task.source,
-                    runtime_task_extra_uuid_sources(&task),
-                    exec_result.sync_result.files_copied,
-                    exec_result.sync_result.bytes_copied,
-                    "zero-copy",
+                    RuntimeAutoUnmountRequestEvent {
+                        task_id: task.id.clone(),
+                        task_name: task.name.clone(),
+                        source: task.source.clone(),
+                        extra_sources: runtime_task_extra_uuid_sources(&task),
+                        files_copied: exec_result.sync_result.files_copied,
+                        bytes_copied: exec_result.sync_result.bytes_copied,
+                        reason: "zero-copy".to_string(),
+                    },
                 );
             }
             RuntimeAutoUnmountDecision::UnmountNow => {
@@ -7554,7 +7624,7 @@ async fn repair_config_store_file(
     Ok(())
 }
 
-async fn sync_dry_run_internal(
+struct DryRunRequest<'a> {
     app: Option<AppHandle>,
     diff_batch_channel: Option<Channel<DryRunDiffBatchEvent>>,
     task_id: String,
@@ -7563,10 +7633,25 @@ async fn sync_dry_run_internal(
     checksum_mode: bool,
     exclude_patterns: Vec<String>,
     save_rule: Option<SaveRuleTemplateRecord>,
-    state: &AppState,
+    state: &'a AppState,
     external_cancel_token: Option<CancellationToken>,
     mcp_job_id: Option<String>,
-) -> Result<DryRunResult, String> {
+}
+
+async fn sync_dry_run_internal(context: DryRunRequest<'_>) -> Result<DryRunResult, String> {
+    let DryRunRequest {
+        app,
+        diff_batch_channel,
+        task_id,
+        source,
+        target,
+        checksum_mode,
+        exclude_patterns,
+        save_rule,
+        state,
+        external_cancel_token,
+        mcp_job_id,
+    } = context;
     try_acquire_task_operation(&task_id, TaskOperationKind::DryRun, state).await?;
     clear_dry_run_artifact(&task_id, state).await;
     let requested_source = source.to_string_lossy().to_string();
@@ -7857,17 +7942,19 @@ async fn sync_dry_run_internal(
         };
 
         let mut artifact = build_dry_run_artifact(
-            &requested_source,
-            &requested_target,
-            &source,
-            &extra_sources,
-            &target,
-            checksum_mode,
-            &options.exclude_patterns,
-            options.save_rule.as_ref(),
-            &result,
-            &target_newer_conflicts,
-        )
+DryRunArtifactContext {
+raw_source: &requested_source,
+raw_target: &requested_target,
+source: &source,
+extra_sources: &extra_sources,
+target: &target,
+checksum_mode,
+exclude_patterns: &options.exclude_patterns,
+save_rule: options.save_rule.as_ref(),
+},
+&result,
+&target_newer_conflicts,
+)
         .await?;
         artifact.copy_history_fingerprint = options
             .copy_history
@@ -8125,6 +8212,10 @@ async fn open_in_editor(path: String, state: tauri::State<'_, AppState>) -> Resu
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri command arguments preserve the existing flat IPC payload contract"
+)]
 #[tauri::command]
 async fn sync_dry_run(
     app: AppHandle,
@@ -8140,19 +8231,19 @@ async fn sync_dry_run(
 ) -> Result<DryRunResult, String> {
     activate_task_path_access(&task_id, state.inner()).await?;
     let save_rule = resolve_save_rule_by_id(save_rule_id.as_deref(), state.inner())?;
-    sync_dry_run_internal(
-        Some(app),
-        diff_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
+    sync_dry_run_internal(DryRunRequest {
+        app: Some(app),
+        diff_batch_channel: diff_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
         task_id,
         source,
         target,
         checksum_mode,
         exclude_patterns,
         save_rule,
-        state.inner(),
-        None,
-        None,
-    )
+        state: state.inner(),
+        external_cancel_token: None,
+        mcp_job_id: None,
+    })
     .await
 }
 
@@ -8860,6 +8951,10 @@ async fn unmount_volume(path: PathBuf, state: tauri::State<'_, AppState>) -> Res
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri command arguments preserve the existing flat IPC payload contract"
+)]
 #[tauri::command]
 async fn start_sync(
     task_id: String,
@@ -8877,9 +8972,9 @@ async fn start_sync(
 ) -> Result<SyncExecutionResult, String> {
     activate_task_path_access(&task_id, state.inner()).await?;
     let save_rule = resolve_save_rule_by_id(save_rule_id.as_deref(), state.inner())?;
-    let result = execute_sync_internal(
+    let result = execute_sync_internal(SyncExecutionRequest {
         task_id,
-        task_name.unwrap_or_else(|| "Manual Sync".to_string()),
+        task_name: task_name.unwrap_or_else(|| "Manual Sync".to_string()),
         source,
         target,
         checksum_mode,
@@ -8887,14 +8982,14 @@ async fn start_sync(
         exclude_patterns,
         save_rule,
         app,
-        state.inner().clone(),
-        false,
-        SyncOrigin::Manual,
-        None,
-        None,
-        file_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
-        None,
-    )
+        state: state.inner().clone(),
+        sync_slot_pre_acquired: false,
+        sync_origin: SyncOrigin::Manual,
+        external_cancel_token: None,
+        mcp_job_id: None,
+        file_batch_channel: file_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
+        prepared_dry_run_artifact: None,
+    })
     .await
     .map_err(|error| error.error_detail)?;
 
@@ -8914,24 +9009,24 @@ async fn start_sync_from_dry_run(
         .await
         .ok_or_else(|| DRY_RUN_ARTIFACT_MISSING_ERROR.to_string())?;
 
-    let result = execute_sync_internal(
-        task.id.clone(),
-        task.name.clone(),
-        PathBuf::from(task.source.clone()),
-        PathBuf::from(task.target.clone()),
-        task.checksum_mode,
-        task.verify_after_copy,
+    let result = execute_sync_internal(SyncExecutionRequest {
+        task_id: task.id.clone(),
+        task_name: task.name.clone(),
+        source: PathBuf::from(task.source.clone()),
+        target: PathBuf::from(task.target.clone()),
+        checksum_mode: task.checksum_mode,
+        verify_after_copy: task.verify_after_copy,
         exclude_patterns,
         save_rule,
         app,
-        state.inner().clone(),
-        false,
-        SyncOrigin::Manual,
-        None,
-        None,
-        file_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
-        Some(artifact),
-    )
+        state: state.inner().clone(),
+        sync_slot_pre_acquired: false,
+        sync_origin: SyncOrigin::Manual,
+        external_cancel_token: None,
+        mcp_job_id: None,
+        file_batch_channel: file_batch_channel.map(|channel_id| channel_id.channel_on(webview)),
+        prepared_dry_run_artifact: Some(artifact),
+    })
     .await
     .map_err(|error| error.error_detail)?;
 
@@ -9407,24 +9502,24 @@ async fn spawn_mcp_sync_job(
             .mcp_jobs
             .set_status(&job_id_for_job, McpJobStatus::Running, unix_now_ms())
             .await;
-        let result = execute_sync_internal(
-            task.id.clone(),
-            task.name.clone(),
-            PathBuf::from(task.source.clone()),
-            PathBuf::from(task.target.clone()),
-            task.checksum_mode,
-            task.verify_after_copy,
+        let result = execute_sync_internal(SyncExecutionRequest {
+            task_id: task.id.clone(),
+            task_name: task.name.clone(),
+            source: PathBuf::from(task.source.clone()),
+            target: PathBuf::from(task.target.clone()),
+            checksum_mode: task.checksum_mode,
+            verify_after_copy: task.verify_after_copy,
             exclude_patterns,
             save_rule,
-            app_for_job,
-            state_for_job.clone(),
-            false,
-            SyncOrigin::Manual,
-            Some(cancel_token.clone()),
-            Some(job_id_for_job.clone()),
-            None,
-            None,
-        )
+            app: app_for_job,
+            state: state_for_job.clone(),
+            sync_slot_pre_acquired: false,
+            sync_origin: SyncOrigin::Manual,
+            external_cancel_token: Some(cancel_token.clone()),
+            mcp_job_id: Some(job_id_for_job.clone()),
+            file_batch_channel: None,
+            prepared_dry_run_artifact: None,
+        })
         .await;
         state_for_job
             .mcp_jobs
@@ -9499,19 +9594,19 @@ async fn spawn_mcp_dry_run_job(
             .mcp_jobs
             .set_status(&job_id_for_job, McpJobStatus::Running, unix_now_ms())
             .await;
-        let result = sync_dry_run_internal(
-            Some(app.clone()),
-            None,
-            task.id.clone(),
-            PathBuf::from(task.source.clone()),
-            PathBuf::from(task.target.clone()),
-            task.checksum_mode,
+        let result = sync_dry_run_internal(DryRunRequest {
+            app: Some(app.clone()),
+            diff_batch_channel: None,
+            task_id: task.id.clone(),
+            source: PathBuf::from(task.source.clone()),
+            target: PathBuf::from(task.target.clone()),
+            checksum_mode: task.checksum_mode,
             exclude_patterns,
             save_rule,
-            &state_for_job,
-            Some(cancel_token.clone()),
-            Some(job_id_for_job.clone()),
-        )
+            state: &state_for_job,
+            external_cancel_token: Some(cancel_token.clone()),
+            mcp_job_id: Some(job_id_for_job.clone()),
+        })
         .await;
         state_for_job
             .mcp_jobs
@@ -10339,13 +10434,11 @@ pub fn format_bytes_with_unit(bytes: u64, unit_system: DataUnitSystem) -> String
 pub fn format_number(n: u64) -> String {
     let s = n.to_string();
     let mut result = String::new();
-    let mut count = 0;
-    for c in s.chars().rev() {
+    for (count, c) in s.chars().rev().enumerate() {
         if count > 0 && count % 3 == 0 {
             result.push(',');
         }
         result.push(c);
-        count += 1;
     }
     result.chars().rev().collect()
 }

@@ -169,46 +169,11 @@ impl DiskMonitor {
                 })
             };
             let is_removable = is_removable_mount(&entry, is_network, metadata.as_ref());
-            let (
-                volume_uuid,
-                disk_uuid,
-                device_serial,
-                media_uuid,
-                device_guid,
-                transport_serial,
-                bus_protocol,
-                filesystem_name,
-                sd_card_cid,
-            ) = metadata
-                .as_ref()
-                .map(|m| {
-                    (
-                        m.volume_uuid.clone(),
-                        m.disk_uuid.clone(),
-                        m.device_serial.clone(),
-                        m.media_uuid.clone(),
-                        m.device_guid.clone(),
-                        m.transport_serial.clone(),
-                        m.bus_protocol.clone(),
-                        m.filesystem_name.clone(),
-                        m.sd_card_cid.clone(),
-                    )
-                })
-                .unwrap_or((None, None, None, None, None, None, None, None, None));
-
             volumes.push(volume_info_from_mount(
                 &entry,
                 is_network,
                 is_removable,
-                volume_uuid,
-                disk_uuid,
-                device_serial,
-                media_uuid,
-                device_guid,
-                transport_serial,
-                bus_protocol,
-                filesystem_name,
-                sd_card_cid,
+                metadata.unwrap_or_default(),
             ));
         }
 
@@ -356,7 +321,7 @@ fn plist_string(dict: &plist::Dictionary, key: &str) -> Option<String> {
 fn plist_nested_string(dict: &plist::Dictionary, path: &[&str]) -> Option<String> {
     let mut value = plist::Value::Dictionary(dict.clone());
     for key in path {
-        let next = value.as_dictionary()?.get(*key)?.clone();
+        let next = value.as_dictionary()?.get(key)?.clone();
         value = next;
     }
     normalize_optional_string(value.as_string().map(|value| value.to_string()))
@@ -790,15 +755,7 @@ fn volume_info_from_mount(
     entry: &MountEntry,
     is_network: bool,
     is_removable: bool,
-    volume_uuid: Option<String>,
-    disk_uuid: Option<String>,
-    device_serial: Option<String>,
-    media_uuid: Option<String>,
-    device_guid: Option<String>,
-    transport_serial: Option<String>,
-    bus_protocol: Option<String>,
-    filesystem_name: Option<String>,
-    sd_card_cid: Option<String>,
+    metadata: VolumeMetadata,
 ) -> VolumeInfo {
     let (total_bytes, available_bytes) = if is_network {
         (None, None)
@@ -817,15 +774,15 @@ fn volume_info_from_mount(
         available_bytes,
         is_network,
         is_removable,
-        volume_uuid,
-        disk_uuid,
-        device_serial,
-        media_uuid,
-        device_guid,
-        transport_serial,
-        bus_protocol,
-        filesystem_name,
-        sd_card_cid,
+        volume_uuid: metadata.volume_uuid,
+        disk_uuid: metadata.disk_uuid,
+        device_serial: metadata.device_serial,
+        media_uuid: metadata.media_uuid,
+        device_guid: metadata.device_guid,
+        transport_serial: metadata.transport_serial,
+        bus_protocol: metadata.bus_protocol,
+        filesystem_name: metadata.filesystem_name,
+        sd_card_cid: metadata.sd_card_cid,
     }
 }
 
@@ -867,10 +824,10 @@ fn list_mount_entries() -> Result<Vec<MountEntry>> {
         entries.push(MountEntry {
             mount_point,
             mount_from: c_char_buffer_to_string(&stat.f_mntfromname),
-            flags: stat.f_flags as u32,
+            flags: stat.f_flags,
             block_size: stat.f_bsize as u64,
-            blocks: stat.f_blocks as u64,
-            blocks_available: stat.f_bavail as u64,
+            blocks: stat.f_blocks,
+            blocks_available: stat.f_bavail,
         });
     }
 
@@ -1002,6 +959,47 @@ mod tests {
     }
 
     #[test]
+    fn test_local_mount_preserves_capacity_and_identity_metadata() {
+        let entry = MountEntry {
+            mount_point: PathBuf::from("/Volumes/CARD"),
+            mount_from: "/dev/disk8s1".to_string(),
+            flags: nix::libc::MNT_LOCAL as u32,
+            block_size: 4096,
+            blocks: 100,
+            blocks_available: 40,
+        };
+        let metadata = VolumeMetadata {
+            volume_uuid: Some("volume-uuid".to_string()),
+            disk_uuid: Some("disk-uuid".to_string()),
+            device_serial: Some("device-serial".to_string()),
+            media_uuid: Some("media-uuid".to_string()),
+            device_guid: Some("device-guid".to_string()),
+            transport_serial: Some("transport-serial".to_string()),
+            bus_protocol: Some("USB".to_string()),
+            filesystem_name: Some("ExFAT".to_string()),
+            sd_card_cid: Some("MID:PNM:PSN".to_string()),
+            ..VolumeMetadata::default()
+        };
+        let volume = volume_info_from_mount(&entry, false, true, metadata.clone());
+        assert_eq!(volume.path, entry.mount_point);
+        assert_eq!(volume.mount_point, entry.mount_point);
+        assert_eq!(volume.name, "CARD");
+        assert_eq!(volume.total_bytes, Some(409600));
+        assert_eq!(volume.available_bytes, Some(163840));
+        assert!(!volume.is_network);
+        assert!(volume.is_removable);
+        assert_eq!(volume.volume_uuid, metadata.volume_uuid);
+        assert_eq!(volume.disk_uuid, metadata.disk_uuid);
+        assert_eq!(volume.device_serial, metadata.device_serial);
+        assert_eq!(volume.media_uuid, metadata.media_uuid);
+        assert_eq!(volume.device_guid, metadata.device_guid);
+        assert_eq!(volume.transport_serial, metadata.transport_serial);
+        assert_eq!(volume.bus_protocol, metadata.bus_protocol);
+        assert_eq!(volume.filesystem_name, metadata.filesystem_name);
+        assert_eq!(volume.sd_card_cid, metadata.sd_card_cid);
+    }
+
+    #[test]
     fn test_network_mount_capacity_is_none() {
         let entry = MountEntry {
             mount_point: PathBuf::from("/Volumes/NAS"),
@@ -1012,9 +1010,7 @@ mod tests {
             blocks_available: 40,
         };
 
-        let volume = volume_info_from_mount(
-            &entry, true, false, None, None, None, None, None, None, None, None, None,
-        );
+        let volume = volume_info_from_mount(&entry, true, false, VolumeMetadata::default());
 
         assert!(volume.is_network);
         assert_eq!(volume.total_bytes, None);

@@ -2,9 +2,9 @@ use crate::copy_history::{self, CopyHistoryLedger};
 use crate::save_rules::{CollisionResolver, SaveRuleMapper, SaveRuleTemplateRecord};
 use crate::sync_engine::types::{
     ConflictFileSnapshot, CopyHistoryCandidate, DeleteOrphanFailure, DeleteOrphanResult,
-    DryRunPhase, DryRunProgress, DryRunResult, DryRunSummary, FileDiff, FileDiffKind, FileMetadata, OrphanFile, SyncFileEntry,
-    SyncFileStatus, SyncOptions, SyncProgress, SyncProgressPhase, SyncResult,
-    SkippedSourceSnapshot, TargetNewerConflictCandidate, MAX_PREVIOUSLY_COPIED_PATHS,
+    DryRunPhase, DryRunProgress, DryRunResult, DryRunSummary, FileDiff, FileDiffKind, FileMetadata,
+    OrphanFile, SkippedSourceSnapshot, SyncFileEntry, SyncFileStatus, SyncOptions, SyncProgress,
+    SyncProgressPhase, SyncResult, TargetNewerConflictCandidate, MAX_PREVIOUSLY_COPIED_PATHS,
 };
 use anyhow::Context;
 use anyhow::Result;
@@ -631,7 +631,7 @@ impl SyncEngine {
 
                 let relative_path = path.strip_prefix(&dir_buf)?.to_path_buf();
                 scanned_entries += 1;
-                let current_path = Some(relative_path.to_string_lossy().to_string());
+                let current_path = relative_path.to_string_lossy().to_string();
 
                 if metadata.is_file() {
                     scanned_files += 1;
@@ -655,7 +655,7 @@ impl SyncEngine {
                     last_emit_at = now;
                     let progress = SyncEngine::build_dry_run_progress(
                         phase,
-                        current_path.unwrap_or_else(|| dir_buf.to_string_lossy().to_string()),
+                        current_path,
                         scanned_entries,
                         0,
                         scanned_bytes,
@@ -771,7 +771,9 @@ impl SyncEngine {
         let source_unchanged = std::fs::metadata(&candidate.source_path).is_ok_and(|meta| {
             meta.is_file()
                 && meta.len() == candidate.size
-                && meta.modified().is_ok_and(|modified| modified == candidate.modified)
+                && meta
+                    .modified()
+                    .is_ok_and(|modified| modified == candidate.modified)
         });
         source_unchanged
             && std::fs::metadata(&candidate.target_path).is_ok_and(|meta| {
@@ -797,7 +799,9 @@ impl SyncEngine {
                     let same_meta = std::fs::metadata(&snapshot.source_path).is_ok_and(|meta| {
                         meta.is_file()
                             && meta.len() == snapshot.size
-                            && meta.modified().is_ok_and(|modified| modified == snapshot.modified)
+                            && meta
+                                .modified()
+                                .is_ok_and(|modified| modified == snapshot.modified)
                     });
                     same_meta
                         && copy_history::capture_stamp(&snapshot.source_path, snapshot.modified)
@@ -835,8 +839,7 @@ impl SyncEngine {
         target_stamp: &str,
         history: &CopyHistoryLedger,
     ) -> bool {
-        let source_stamp =
-            copy_history::capture_stamp(&candidate.source_path, candidate.modified);
+        let source_stamp = copy_history::capture_stamp(&candidate.source_path, candidate.modified);
         if source_stamp.as_deref() != Some(target_stamp) {
             return false;
         }
@@ -849,8 +852,7 @@ impl SyncEngine {
     /// 두 파일의 내용이 같은지. 기록이 닫히면(실행 종료·취소) 읽기를 멈추고 다르다고 본다.
     fn files_have_same_bytes(left: &Path, right: &Path, history: &CopyHistoryLedger) -> bool {
         use std::io::Read;
-        let (Ok(mut left), Ok(mut right)) =
-            (std::fs::File::open(left), std::fs::File::open(right))
+        let (Ok(mut left), Ok(mut right)) = (std::fs::File::open(left), std::fs::File::open(right))
         else {
             return false;
         };
@@ -1584,9 +1586,10 @@ impl SyncEngine {
                     // 복사 중에 소스가 바뀌면 기록하지 않도록 복사 전 상태를 남긴다.
                     let source_before_copy = match options.copy_history.as_ref() {
                         Some(_) if copy_history::is_eligible(&diff.path) => {
-                            fs::metadata(&source_path).await.ok().and_then(|meta| {
-                                Some((meta.len(), meta.modified().ok()?))
-                            })
+                            fs::metadata(&source_path)
+                                .await
+                                .ok()
+                                .and_then(|meta| Some((meta.len(), meta.modified().ok()?)))
                         }
                         _ => None,
                     };
@@ -1677,13 +1680,12 @@ impl SyncEngine {
             let total = dry_run.copy_history_in_sync.len();
             let mut last_emit: Option<std::time::Instant> = None;
             for (index, candidate) in dry_run.copy_history_in_sync.iter().enumerate() {
-                if last_emit.is_none_or(|at| at.elapsed() >= std::time::Duration::from_millis(250)) {
+                if last_emit.is_none_or(|at| at.elapsed() >= std::time::Duration::from_millis(250))
+                {
                     last_emit = Some(std::time::Instant::now());
                     current_progress.phase = SyncProgressPhase::RecordingCopyHistory;
-                    current_progress.current_file = Some(format!(
-                        "Recording copy history... ({}/{total})",
-                        index + 1
-                    ));
+                    current_progress.current_file =
+                        Some(format!("Recording copy history... ({}/{total})", index + 1));
                     progress_callback(current_progress.clone());
                 }
                 Self::record_copy_history(history, vec![candidate.clone()]).await;
@@ -2517,8 +2519,10 @@ mod tests {
             target_dir.path().to_path_buf(),
         );
 
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec!["ignore_me.txt".to_string(), "node_modules/**".to_string()];
+        let options = SyncOptions {
+            exclude_patterns: vec!["ignore_me.txt".to_string(), "node_modules/**".to_string()],
+            ..SyncOptions::default()
+        };
 
         let dry_run = engine.dry_run(&options).await?;
         // Should only copy file1.txt and file2.txt
@@ -2551,8 +2555,10 @@ mod tests {
             target_dir.path().to_path_buf(),
         );
 
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec!["._*".to_string()];
+        let options = SyncOptions {
+            exclude_patterns: vec!["._*".to_string()],
+            ..SyncOptions::default()
+        };
 
         let result = engine.sync_files(&options, |_| {}, |_| {}).await?;
         assert_eq!(result.files_copied, 2);
@@ -2591,8 +2597,10 @@ mod tests {
             target_dir.path().to_path_buf(),
         );
 
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec![];
+        let options = SyncOptions {
+            exclude_patterns: vec![],
+            ..SyncOptions::default()
+        };
 
         let dry_run = engine.dry_run(&options).await?;
         assert_eq!(dry_run.files_to_copy, 2);
@@ -2620,8 +2628,10 @@ mod tests {
             source_dir.path().to_path_buf(),
             target_dir.path().to_path_buf(),
         );
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec![];
+        let options = SyncOptions {
+            exclude_patterns: vec![],
+            ..SyncOptions::default()
+        };
 
         let dry_run = engine.dry_run(&options).await?;
         assert_eq!(dry_run.files_to_copy, 1);
@@ -2645,8 +2655,10 @@ mod tests {
             source_dir.path().to_path_buf(),
             target_dir.path().to_path_buf(),
         );
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec!["file with spaces.txt".to_string(), "special*".to_string()];
+        let options = SyncOptions {
+            exclude_patterns: vec!["file with spaces.txt".to_string(), "special*".to_string()],
+            ..SyncOptions::default()
+        };
 
         let dry_run = engine.dry_run(&options).await?;
         assert_eq!(dry_run.files_to_copy, 1);
@@ -2670,8 +2682,10 @@ mod tests {
             source_dir.path().to_path_buf(),
             target_dir.path().to_path_buf(),
         );
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = vec!["**/*.log".to_string()];
+        let options = SyncOptions {
+            exclude_patterns: vec!["**/*.log".to_string()],
+            ..SyncOptions::default()
+        };
 
         let dry_run = engine.dry_run(&options).await?;
         assert_eq!(dry_run.files_to_copy, 1);
@@ -2693,14 +2707,18 @@ mod tests {
         );
 
         // Test count boundary (300개 패턴 -> MAX_PATTERN_COUNT=300 허용)
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = (0..300).map(|i| format!("pattern_{}", i)).collect();
+        let options = SyncOptions {
+            exclude_patterns: (0..300).map(|i| format!("pattern_{}", i)).collect(),
+            ..SyncOptions::default()
+        };
         let ok_result = engine.dry_run(&options).await;
         assert!(ok_result.is_ok(), "Expected 300 patterns to be allowed");
 
         // Test count limit (301개 패턴 -> MAX_PATTERN_COUNT=300 초과)
-        let mut options = SyncOptions::default();
-        options.exclude_patterns = (0..301).map(|i| format!("pattern_{}", i)).collect();
+        let options = SyncOptions {
+            exclude_patterns: (0..301).map(|i| format!("pattern_{}", i)).collect(),
+            ..SyncOptions::default()
+        };
         let result = engine.dry_run(&options).await;
 
         // 에러 체인 전체를 확인 (anyhow는 context로 래핑되므로 :# 포맷 사용)
@@ -2719,9 +2737,11 @@ mod tests {
         }
 
         // Test length limit (300자 패턴 -> MAX_PATTERN_LENGTH=255 초과)
-        let mut options2 = SyncOptions::default();
         let long_pattern = "a".repeat(300);
-        options2.exclude_patterns = vec![long_pattern];
+        let options2 = SyncOptions {
+            exclude_patterns: vec![long_pattern],
+            ..SyncOptions::default()
+        };
         let result2 = engine.dry_run(&options2).await;
 
         match &result2 {
@@ -2822,7 +2842,7 @@ mod tests {
 
         assert!(orphans
             .iter()
-            .any(|orphan| orphan.path == PathBuf::from("orphan.txt")));
+            .any(|orphan| orphan.path == Path::new("orphan.txt")));
         for dir_name in HARD_IGNORED_ROOT_METADATA_DIRS {
             let dir_path = PathBuf::from(dir_name);
             assert!(
@@ -3252,7 +3272,7 @@ mod tests {
         let without_rule = engine.find_orphan_files(&[]).await?;
         assert!(without_rule
             .iter()
-            .any(|o| o.path == PathBuf::from("Photo/DSC00001.JPG")));
+            .any(|o| o.path == Path::new("Photo/DSC00001.JPG")));
         Ok(())
     }
 
@@ -3579,7 +3599,12 @@ mod tests {
     async fn copy_history_skips_media_deleted_from_target() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         write_file(source.path(), "DCIM/DSC00001.ARW", b"raw-bytes").await?;
         write_file(source.path(), "notes.txt", b"note").await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
@@ -3745,7 +3770,10 @@ mod tests {
         engine
             .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
             .await?;
-        assert!(history.is_empty(), "a file that was never copied must not be recorded");
+        assert!(
+            history.is_empty(),
+            "a file that was never copied must not be recorded"
+        );
 
         let dry_run = engine.compare_dirs(&options).await?;
         assert_eq!(dry_run.skipped_previously_copied, 0);
@@ -3807,7 +3835,10 @@ mod tests {
         let (plan, _) = engine
             .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
             .await?;
-        assert_eq!(plan.files_to_copy, 0, "size + mtime match counts as in sync");
+        assert_eq!(
+            plan.files_to_copy, 0,
+            "size + mtime match counts as in sync"
+        );
         engine
             .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
             .await?;
@@ -3863,7 +3894,12 @@ mod tests {
     async fn copy_history_sync_fails_when_skipped_source_changes_after_compare() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let history = Arc::new(CopyHistoryLedger::default());
         let options = history_options(&history);
@@ -3878,7 +3914,12 @@ mod tests {
 
         // 비교 뒤 같은 이름·크기의 다른 사진으로 바뀌었다.
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:11:01 09:00:00", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:11:01 09:00:00", 1),
+        )
+        .await?;
         let error = engine
             .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
             .await
@@ -3893,7 +3934,12 @@ mod tests {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
         let photo = source.path().join("DCIM/DSC00001.JPG");
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let history = Arc::new(CopyHistoryLedger::default());
         let options = history_options(&history);
@@ -3907,7 +3953,10 @@ mod tests {
         // 크기와 수정 시각은 그대로인 다른 사진으로 바뀌었다.
         let modified = std::fs::metadata(&photo)?.modified()?;
         std::fs::write(&photo, jpeg_with_capture("2026:11:01 09:00:00", 1))?;
-        std::fs::File::options().write(true).open(&photo)?.set_modified(modified)?;
+        std::fs::File::options()
+            .write(true)
+            .open(&photo)?
+            .set_modified(modified)?;
         let error = engine
             .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
             .await
@@ -3920,7 +3969,12 @@ mod tests {
     async fn copy_history_does_not_skip_when_target_exists_with_other_case() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_file(source.path(), "DCIM/IMG_0001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/IMG_0001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let history = Arc::new(CopyHistoryLedger::default());
         let options = history_options(&history);
@@ -3991,14 +4045,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn copy_history_does_not_record_copy_whose_target_was_replaced_after_copy() -> Result<()> {
+    async fn copy_history_does_not_record_copy_whose_target_was_replaced_after_copy() -> Result<()>
+    {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let source_path = source.path().join("DCIM/DSC00001.JPG");
         let meta = std::fs::metadata(&source_path)?;
         // 복사가 끝난 직후 다른 도구가 타깃을 같은 크기의 다른 사진으로 바꿨다.
-        write_file(target.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:11:01 09:00:00", 1)).await?;
+        write_file(
+            target.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:11:01 09:00:00", 1),
+        )
+        .await?;
         let history = Arc::new(CopyHistoryLedger::default());
         SyncEngine::record_copy_history(
             &history,
@@ -4021,7 +4086,12 @@ mod tests {
     async fn copy_history_records_copied_file_from_target_bytes() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_file(source.path(), "DCIM/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let history = Arc::new(CopyHistoryLedger::default());
         run_sync(&engine, &history_options(&history)).await?;
@@ -4036,7 +4106,12 @@ mod tests {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
         for index in 0..8 {
-            write_file(source.path(), &format!("DCIM/DSC0000{index}.ARW"), b"raw-bytes").await?;
+            write_file(
+                source.path(),
+                &format!("DCIM/DSC0000{index}.ARW"),
+                b"raw-bytes",
+            )
+            .await?;
         }
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let cancel_token = CancellationToken::new();
@@ -4063,7 +4138,12 @@ mod tests {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
         // 두 폴더의 같은 이름 사진은 저장 규칙에서 같은 타깃 경로로 모여 접미사가 붙는다.
-        write_file(source.path(), "DCIM/100MSDCF/DSC00001.JPG", &jpeg_with_capture("2026:10:22 14:03:55", 1)).await?;
+        write_file(
+            source.path(),
+            "DCIM/100MSDCF/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:22 14:03:55", 1),
+        )
+        .await?;
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let history = Arc::new(CopyHistoryLedger::default());
         let mut options = options_with_rule(by_type_template());
@@ -4073,7 +4153,12 @@ mod tests {
         assert!(first_target.is_ok());
 
         fs::remove_dir_all(target.path().join("Photo")).await?;
-        write_file(source.path(), "DCIM/101MSDCF/DSC00001.JPG", &jpeg_with_capture("2026:10:23 10:00:00", 2)).await?;
+        write_file(
+            source.path(),
+            "DCIM/101MSDCF/DSC00001.JPG",
+            &jpeg_with_capture("2026:10:23 10:00:00", 2),
+        )
+        .await?;
 
         let dry_run = engine.compare_dirs(&options).await?;
         assert_eq!(dry_run.skipped_previously_copied, 1);
@@ -4112,10 +4197,14 @@ mod tests {
             content_verified: false,
         };
         let history = CopyHistoryLedger::default();
-        assert!(!SyncEngine::in_sync_candidate_is_same_file(&candidate, &stamp, &history));
+        assert!(!SyncEngine::in_sync_candidate_is_same_file(
+            &candidate, &stamp, &history
+        ));
         // 비교 때 해시가 같다고 확인한 파일은 내용을 다시 읽지 않는다.
         candidate.content_verified = true;
-        assert!(SyncEngine::in_sync_candidate_is_same_file(&candidate, &stamp, &history));
+        assert!(SyncEngine::in_sync_candidate_is_same_file(
+            &candidate, &stamp, &history
+        ));
         Ok(())
     }
 
@@ -4158,7 +4247,10 @@ mod tests {
             *phase == SyncProgressPhase::RecordingCopyHistory
                 && message.starts_with("Recording copy history")
         }));
-        assert!(crate::progress_phase_to_log_category(&SyncProgressPhase::RecordingCopyHistory).is_none());
+        assert!(
+            crate::progress_phase_to_log_category(&SyncProgressPhase::RecordingCopyHistory)
+                .is_none()
+        );
         Ok(())
     }
 
