@@ -2958,23 +2958,39 @@ mod tests {
             assert_eq!(dry_run.files_to_copy, kept.len());
             assert_eq!(dry_run.bytes_to_copy, kept.len() as u64 * 5);
             for path in &thumbnails {
-                assert!(!dry_run.diffs.iter().any(|diff| diff.path == Path::new(path)));
+                assert!(!dry_run
+                    .diffs
+                    .iter()
+                    .any(|diff| diff.path == Path::new(path)));
             }
             for path in &kept {
-                assert!(dry_run.diffs.iter().any(|diff| diff.path == Path::new(path)));
+                assert!(dry_run
+                    .diffs
+                    .iter()
+                    .any(|diff| diff.path == Path::new(path)));
             }
             // A thumbnail sharing a real photo's name must not consume its collision suffix.
-            let photo = dry_run.diffs.iter()
-                .find(|diff| diff.path == Path::new(kept[0])).unwrap();
-            assert!(photo.target_relative_path().file_stem().unwrap()
-                .to_string_lossy().ends_with("C0001T01"));
+            let photo = dry_run
+                .diffs
+                .iter()
+                .find(|diff| diff.path == Path::new(kept[0]))
+                .unwrap();
+            assert!(photo
+                .target_relative_path()
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("C0001T01"));
             let copied = engine
                 .sync_files_from_dry_run(&dry_run, &options, |_| {}, |_| {})
                 .await?;
             assert_eq!(copied.files_copied, kept.len() as u64);
             assert!(copied.errors.is_empty());
             for diff in &dry_run.diffs {
-                assert_eq!(fs::read(target_dir.path().join(diff.target_relative_path())).await?, b"media");
+                assert_eq!(
+                    fs::read(target_dir.path().join(diff.target_relative_path())).await?,
+                    b"media"
+                );
             }
             assert_eq!(engine.dry_run(&options).await?.files_to_copy, 0);
         }
@@ -2990,7 +3006,11 @@ mod tests {
         let thumbnail_dir = card.path().join("M4ROOT/THMBNL");
         fs::create_dir_all(&thumbnail_dir).await?;
         fs::write(thumbnail_dir.join("C0001T01.JPG"), b"thumb").await?;
-        for source in [card.path().to_path_buf(), card.path().join("M4ROOT"), thumbnail_dir] {
+        for source in [
+            card.path().to_path_buf(),
+            card.path().join("M4ROOT"),
+            thumbnail_dir,
+        ] {
             let target = TempDir::new()?;
             let engine = SyncEngine::new(source, target.path().to_path_buf());
             let options = options_with_rule(by_type_template());
@@ -3015,12 +3035,22 @@ mod tests {
         for rule in [None, Some(custom)] {
             let target = TempDir::new()?;
             let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
-            let options = SyncOptions { save_rule: rule, ..SyncOptions::default() };
+            let options = SyncOptions {
+                save_rule: rule,
+                ..SyncOptions::default()
+            };
             let result = engine.sync_files(&options, |_| {}, |_| {}).await?;
             assert_eq!(result.files_copied, 1);
-            let expected = if options.save_rule.is_none() { relative } else { Path::new("Photo/C0001T01.JPG") };
+            let expected = if options.save_rule.is_none() {
+                relative
+            } else {
+                Path::new("Photo/C0001T01.JPG")
+            };
             assert_eq!(fs::read(target.path().join(expected)).await?, b"thumb");
-            assert!(engine.find_orphan_files_with_cancel(&[], None, options.save_rule.as_ref()).await?.is_empty());
+            assert!(engine
+                .find_orphan_files_with_cancel(&[], None, options.save_rule.as_ref())
+                .await?
+                .is_empty());
         }
         Ok(())
     }
@@ -3029,7 +3059,10 @@ mod tests {
     async fn camera_rules_orphan_scan_keeps_photos_and_reports_old_thumbnails() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        for path in ["DCIM/100MSDCF/DSC00001.JPG", "PRIVATE/M4ROOT/THMBNL/C0001T01.JPG"] {
+        for path in [
+            "DCIM/100MSDCF/DSC00001.JPG",
+            "PRIVATE/M4ROOT/THMBNL/C0001T01.JPG",
+        ] {
             let file = source.path().join(path);
             fs::create_dir_all(file.parent().unwrap()).await?;
             fs::write(file, b"media").await?;
@@ -3040,10 +3073,56 @@ mod tests {
         }
         let engine = SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf());
         let template = by_type_template();
-        let orphans = engine.find_orphan_files_with_cancel(&[], None, Some(&template)).await?;
+        let orphans = engine
+            .find_orphan_files_with_cancel(&[], None, Some(&template))
+            .await?;
         assert_eq!(orphans.len(), 1);
         assert_eq!(orphans[0].path, Path::new("Photo/C0001T01.JPG"));
         assert!(target.path().join("Photo/C0001T01.JPG").exists());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn camera_rules_skip_thumbnails_before_multi_source_collisions() -> Result<()> {
+        let primary = TempDir::new()?;
+        let secondary = TempDir::new()?;
+        let target = TempDir::new()?;
+        let thumbnail = primary.path().join("PRIVATE/M4ROOT/THMBNL/C0001T01.JPG");
+        let photo = secondary.path().join("DCIM/100MSDCF/C0001T01.JPG");
+        fs::create_dir_all(thumbnail.parent().unwrap()).await?;
+        fs::create_dir_all(photo.parent().unwrap()).await?;
+        fs::write(&thumbnail, b"thumbnail").await?;
+        fs::write(&photo, b"photo").await?;
+        let engine = SyncEngine::new(primary.path().to_path_buf(), target.path().to_path_buf())
+            .with_extra_sources(vec![ExtraSourcePath {
+                position: 1,
+                path: secondary.path().to_path_buf(),
+            }]);
+        let mut template = by_type_template();
+        template.name = "My edited camera preset".to_string();
+        template.category_names.image = "Stills".to_string();
+        let options = options_with_rule(template);
+        let dry_run = engine.dry_run(&options).await?;
+        assert_eq!(dry_run.total_files, 1);
+        assert_eq!(dry_run.diffs.len(), 1);
+        assert_eq!(
+            dry_run.diffs[0].target_relative_path(),
+            Path::new("Stills/C0001T01.JPG")
+        );
+        // Ordinary sync performs its own compare; the earlier dry-run is not reused.
+        let result = engine.sync_files(&options, |_| {}, |_| {}).await?;
+        assert_eq!(result.files_copied, 1);
+        assert!(result.errors.is_empty());
+        assert_eq!(
+            fs::read(target.path().join("Stills/C0001T01.JPG")).await?,
+            b"photo"
+        );
+        assert!(!target.path().join("Stills/C0001T01_b.JPG").exists());
+        assert_eq!(engine.dry_run(&options).await?.files_to_copy, 0);
+        assert!(engine
+            .find_orphan_files_with_cancel(&[], None, options.save_rule.as_ref())
+            .await?
+            .is_empty());
         Ok(())
     }
 

@@ -83,8 +83,7 @@ pub(super) fn is_sony_video_thumbnail(path: &Path) -> bool {
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.eq_ignore_ascii_case(expected))
     };
-    is_named(parent, "THMBNL")
-        && parent.parent().is_some_and(|path| is_named(path, "M4ROOT"))
+    is_named(parent, "THMBNL") && parent.parent().is_some_and(|path| is_named(path, "M4ROOT"))
 }
 
 pub fn classify(relative_path: &Path) -> MediaCategory {
@@ -157,6 +156,25 @@ mod tests {
         assert_eq!(category("DCIM/100CANON/MVI_0001.MOV"), MediaCategory::Video);
         assert_eq!(category("readme"), MediaCategory::Other);
         assert_eq!(category("notes.pdf"), MediaCategory::Other);
+    }
+
+    #[test]
+    fn classifies_common_camera_vendors_without_sony_layout() {
+        for (path, expected) in [
+            ("DCIM/100CANON/IMG_0001.JPG", MediaCategory::Image),
+            ("DCIM/100CANON/IMG_0001.HIF", MediaCategory::Image),
+            ("DCIM/100CANON/IMG_0001.CR2", MediaCategory::Raw),
+            ("DCIM/100NIKON/DSC_0001.NEF", MediaCategory::Raw),
+            ("DCIM/100NIKON/DSC_0001.NRW", MediaCategory::Raw),
+            ("DCIM/100_FUJI/DSCF0001.RAF", MediaCategory::Raw),
+            ("DCIM/100OLYMP/P1010001.ORF", MediaCategory::Raw),
+            ("DCIM/100_PANA/P1000001.RW2", MediaCategory::Raw),
+            ("CONTENTS/PROXIES/clip.MOV", MediaCategory::Proxy),
+            ("DCIM/100GOPRO/GH010001.MP4", MediaCategory::Video),
+            ("DCIM/100MEDIA/DJI_0001.MP4", MediaCategory::Video),
+        ] {
+            assert_eq!(category(path), expected, "{path}");
+        }
     }
 
     #[test]
