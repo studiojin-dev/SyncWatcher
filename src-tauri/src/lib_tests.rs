@@ -85,12 +85,12 @@ mod integration_tests {
 
     static TEMP_CONFIG_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
 
-    fn keychain_test_guard() -> std::sync::MutexGuard<'static, ()> {
-        static GUARD: OnceLock<StdMutex<()>> = OnceLock::new();
+    async fn keychain_test_guard() -> tokio::sync::MutexGuard<'static, ()> {
+        static GUARD: OnceLock<Mutex<()>> = OnceLock::new();
         GUARD
-            .get_or_init(|| StdMutex::new(()))
+            .get_or_init(|| Mutex::new(()))
             .lock()
-            .expect("keychain test guard should lock")
+            .await
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -1705,7 +1705,7 @@ mod integration_tests {
 
     #[tokio::test]
     async fn test_patch_sync_task_internal_rolls_back_keychain_when_second_secret_store_fails() {
-        let _guard = keychain_test_guard();
+        let _guard = keychain_test_guard().await;
         test_reset_keychain();
         let state = build_app_state();
         let existing_mount = build_network_mount();
@@ -1803,7 +1803,7 @@ mod integration_tests {
     #[tokio::test]
     async fn test_delete_sync_task_internal_rolls_back_config_and_keychain_when_secret_delete_fails(
     ) {
-        let _guard = keychain_test_guard();
+        let _guard = keychain_test_guard().await;
         test_reset_keychain();
         let state = build_app_state();
         let existing_task = SyncTaskRecord {
