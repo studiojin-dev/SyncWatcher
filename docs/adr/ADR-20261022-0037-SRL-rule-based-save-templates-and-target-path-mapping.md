@@ -27,6 +27,7 @@ An ADR is required for this decision.
 - Media categories are `proxy | video | raw | image | metadata | other`, classified from the extension and vendor layout hints (`SUB`/`PROXY` folders, Sony `…S0n` suffix, `.LRV`/`.LRF`). Users override classification per template through extension-based rules; `categoryNames` controls what `{category}` renders.
 - `SyncTaskRecord.saveRuleId: Option<String>`; `None` keeps today's mirroring behaviour byte-for-byte. Update requests distinguish "omit = keep" from "null = clear".
 - Four built-in presets (`camera-by-type`, `camera-by-date-type`, `camera-by-date`, `camera-dated-filenames`) are created on first load, editable, and restored by an explicit reset command that keeps user templates.
+- [ADR-0041](ADR-20261211-0041-THM-sony-video-thumbnail-exclusion-in-camera-presets.md) adds a source exclusion for Sony M4ROOT/THMBNL JPEG previews in these four presets before mapping. Mirroring and custom templates keep their existing behavior.
 
 ### Templates and metadata
 

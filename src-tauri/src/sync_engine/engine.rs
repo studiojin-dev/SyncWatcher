@@ -226,6 +226,7 @@ impl SyncEngine {
     async fn scan_sources<P>(
         &self,
         exclude_patterns: &[String],
+        save_rule: Option<&SaveRuleTemplateRecord>,
         cancel_token: Option<CancellationToken>,
         progress_callback: Arc<StdMutex<P>>,
     ) -> Result<Vec<ScannedSource>>
@@ -235,7 +236,7 @@ impl SyncEngine {
         let mut scanned = Vec::new();
         for (position, source) in self.all_source_paths() {
             let root = Self::canonical_source_dir(source).await?;
-            let files = self
+            let mut files = self
                 .read_directory(
                     &root,
                     DryRunPhase::ScanningSource,
@@ -245,6 +246,12 @@ impl SyncEngine {
                 )
                 .await
                 .context("Failed to read source directory")?;
+            // 소스에만 적용한다. 통계·충돌 처리·복사·고아 탐색이 같은 파일 집합을 쓴다.
+            if let Some(rule) = save_rule {
+                files.retain(|file| {
+                    !file.is_file || !rule.excludes_source_file(&root.join(&file.path))
+                });
+            }
             scanned.push(ScannedSource {
                 position,
                 root,
@@ -961,6 +968,7 @@ impl SyncEngine {
         let sources = self
             .scan_sources(
                 &options.exclude_patterns,
+                options.save_rule.as_ref(),
                 cancel_token.clone(),
                 progress_callback.clone(),
             )
@@ -1785,6 +1793,7 @@ impl SyncEngine {
         let sources = self
             .scan_sources(
                 exclude_patterns,
+                save_rule,
                 cancel_token.clone(),
                 Arc::new(StdMutex::new(|_: DryRunProgress| {})),
             )
