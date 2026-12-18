@@ -288,7 +288,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                     ) : state === 'success' ? (
                         <div className="flex flex-col items-center gap-3 py-4">
                             <div className="text-4xl">✨</div>
-                            <p className="text-sm font-bold text-[var(--accent-success)]">
+                            <p className="text-sm font-bold text-[var(--accent-success-text)]">
                                 {lastAction === 'deactivate'
                                     ? t('license.removed')
                                     : lastAction === 'restore'
@@ -313,7 +313,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                             </div>
                             {state === 'error' && errorMessage && (
                                 <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
-                                    <p className="text-xs font-bold text-[var(--accent-error)]">
+                                    <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
                                 </div>
@@ -334,7 +334,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                             </div>
                             {state === 'error' && errorMessage && (
                                 <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
-                                    <p className="text-xs font-bold text-[var(--accent-error)]">
+                                    <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
                                 </div>
@@ -358,7 +358,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                             />
                             {state === 'error' && errorMessage && (
                                 <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
-                                    <p className="text-xs font-bold text-[var(--accent-error)]">
+                                    <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
                                 </div>
@@ -371,7 +371,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                     {state === 'success' ? (
                         <button
                             onClick={handleClose}
-                            className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white shadow-[3px_3px_0_0_var(--shadow-color)] hover:opacity-90 transition-all"
+                            className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-black shadow-[3px_3px_0_0_var(--shadow-color)] hover:opacity-90 transition-all"
                         >
                             {t('common.ok')}
                         </button>

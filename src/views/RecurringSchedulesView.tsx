@@ -305,14 +305,14 @@ function RecurringScheduleLogsScreen({
             <div className="min-w-0 space-y-3">
               <button
                 type="button"
-                className="inline-flex items-center gap-2 border-2 border-[var(--border-main)] bg-white px-3 py-2 font-bold uppercase"
+                className="inline-flex items-center gap-2 border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-3 py-2 font-bold uppercase"
                 onClick={onBack}
               >
                 <IconArrowLeft size={16} />
                 {t('common.back')}
               </button>
               <div>
-                <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main)]">
+                <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main-text)]">
                   {task.name}
                 </p>
                 <h1 className="text-2xl font-heading font-black uppercase">
@@ -323,15 +323,15 @@ function RecurringScheduleLogsScreen({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-mono uppercase">
-                <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                   {schedule.timezone}
                 </span>
-                <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                   {schedule.checksumMode
                     ? t('recurringSchedules.badges.checksumOn')
                     : t('recurringSchedules.badges.checksumOff')}
                 </span>
-                <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                   {t('recurringSchedules.logs.runCount', { count: history.length })}
                 </span>
               </div>
@@ -367,7 +367,7 @@ function RecurringScheduleLogsScreen({
                 <button
                   type="button"
                   aria-label={t('recurringSchedules.history.reload')}
-                  className="flex h-11 w-11 items-center justify-center border-2 border-[var(--border-main)] bg-white"
+                  className="flex h-11 w-11 items-center justify-center border-2 border-[var(--border-main)] bg-[var(--bg-primary)]"
                   onClick={() => setHistoryReloadNonce((current) => current + 1)}
                 >
                   <IconReload size={18} />
@@ -375,7 +375,7 @@ function RecurringScheduleLogsScreen({
                 <button
                   type="button"
                   aria-label={t('recurringSchedules.history.clear')}
-                  className="flex h-11 w-11 items-center justify-center border-2 border-[var(--border-main)] bg-white"
+                  className="flex h-11 w-11 items-center justify-center border-2 border-[var(--border-main)] bg-[var(--bg-primary)]"
                   onClick={() => {
                     void clearHistory();
                   }}
@@ -419,7 +419,7 @@ function RecurringScheduleLogsScreen({
                   type="button"
                   className={`w-full border-2 p-4 text-left ${
                     selectedHistoryIndex === index
-                      ? 'border-[var(--border-main)] bg-white shadow-[4px_4px_0_0_var(--shadow-color)]'
+                      ? 'border-[var(--border-main)] bg-[var(--bg-primary)] shadow-[4px_4px_0_0_var(--shadow-color)]'
                       : 'border-[var(--border-main)] bg-[var(--bg-primary)]'
                   }`}
                   onClick={() => setSelectedHistoryIndex(index)}
@@ -491,14 +491,14 @@ function RecurringScheduleLogsScreen({
 
             <div className="space-y-3">
               {selectedHistory?.errorDetail ? (
-                <pre className="whitespace-pre-wrap border-2 border-[var(--accent-error)] bg-red-50 p-3 text-sm text-[var(--accent-error)]">
+                <pre className="whitespace-pre-wrap border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] p-3 text-sm text-[var(--accent-error-text)]">
                   {selectedHistory.errorDetail}
                 </pre>
               ) : null}
               {detailEntries.map((entry: RecurringScheduleHistoryDetailEntry, index) => (
                 <article
                   key={`${entry.timestamp}-${entry.category}-${index}`}
-                  className="border-2 border-[var(--border-main)] bg-white p-3 text-sm"
+                  className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] p-3 text-sm"
                 >
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-mono uppercase">
                     <span className="border border-[var(--border-main)] bg-[var(--bg-secondary)] px-2 py-1">
@@ -820,7 +820,7 @@ function RecurringSchedulesView() {
                       : t('recurringSchedules.enableAll')
                   }
                   className={`h-10 w-10 shrink-0 border-3 border-[var(--border-main)] ${
-                    allEnabled ? 'bg-[var(--accent-main)]' : 'bg-white'
+                    allEnabled ? 'bg-[var(--accent-main)]' : 'bg-[var(--bg-primary)]'
                   }`}
                   onClick={() => {
                     void handleToggleAllSchedules(task);
@@ -843,7 +843,7 @@ function RecurringSchedulesView() {
                         ? t('recurringSchedules.disableAll')
                         : t('recurringSchedules.enableAll')
                     }
-                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                     onClick={() => {
                       void handleToggleAllSchedules(task);
                     }}
@@ -854,7 +854,7 @@ function RecurringSchedulesView() {
                   <button
                     type="button"
                     aria-label={t('recurringSchedules.addSchedule')}
-                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                     onClick={() => setModalState({
                       mode: 'create',
                       task,
@@ -866,7 +866,7 @@ function RecurringSchedulesView() {
                   <button
                     type="button"
                     aria-label={t('recurringSchedules.deleteAll')}
-                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                    className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                     onClick={() => {
                       void handleDeleteAllSchedules(task);
                     }}
@@ -895,7 +895,7 @@ function RecurringSchedulesView() {
                               : t('recurringSchedules.enableSchedule')
                           }
                           className={`h-10 w-10 shrink-0 border-3 border-[var(--border-main)] ${
-                            schedule.enabled ? 'bg-[var(--accent-main)]' : 'bg-white'
+                            schedule.enabled ? 'bg-[var(--accent-main)]' : 'bg-[var(--bg-primary)]'
                           }`}
                           onClick={() => {
                             void handleToggleSchedule(task, schedule.id);
@@ -914,21 +914,21 @@ function RecurringSchedulesView() {
                             {describeRecurringSchedule(schedule, t)}
                           </div>
                           <div className="mt-2 flex flex-wrap gap-2 text-xs font-mono uppercase">
-                            <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                            <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                               {schedule.timezone}
                             </span>
-                            <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                            <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                               {schedule.checksumMode
                                 ? t('recurringSchedules.badges.checksumOn')
                                 : t('recurringSchedules.badges.checksumOff')}
                             </span>
-                            <span className="border-2 border-[var(--border-main)] bg-white px-2 py-1">
+                            <span className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] px-2 py-1">
                               {schedule.enabled
                                 ? t('recurringSchedules.badges.enabled')
                                 : t('recurringSchedules.badges.disabled')}
                             </span>
                             {!supportedSchedule ? (
-                              <span className="border-2 border-[var(--accent-error)] bg-red-50 px-2 py-1 text-[var(--accent-error)]">
+                              <span className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-2 py-1 text-[var(--accent-error-text)]">
                                 {t('recurringSchedules.badges.unsupported')}
                               </span>
                             ) : null}
@@ -938,7 +938,7 @@ function RecurringSchedulesView() {
                           <button
                             type="button"
                             aria-label={t('recurringSchedules.viewLogs')}
-                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                             onClick={() => setLogsState({
                               taskId: task.id,
                               scheduleId: schedule.id,
@@ -949,7 +949,7 @@ function RecurringSchedulesView() {
                           <button
                             type="button"
                             aria-label={t('recurringSchedules.editSchedule')}
-                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                             onClick={() => setModalState({
                               mode: 'edit',
                               task,
@@ -961,7 +961,7 @@ function RecurringSchedulesView() {
                           <button
                             type="button"
                             aria-label={t('recurringSchedules.deleteSchedule')}
-                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                            className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                             onClick={() => {
                               void handleDeleteSchedule(task, schedule.id);
                             }}
@@ -1158,7 +1158,7 @@ function RecurringScheduleModal({
         <div className="neo-box w-full max-w-2xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
           <div className="mb-6 flex items-start justify-between gap-4 border-b-3 border-[var(--border-main)] pb-4">
             <div className="min-w-0">
-              <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main)]">
+              <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main-text)]">
                 {modalState.task.name}
               </p>
               <h2 className="text-2xl font-heading font-black uppercase">
@@ -1172,7 +1172,7 @@ function RecurringScheduleModal({
                 <button
                   type="button"
                   aria-label={t('recurringSchedules.showRuntimeNotice')}
-                  className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                  className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                 >
                   <IconHelpCircle size={18} />
                 </button>
@@ -1180,7 +1180,7 @@ function RecurringScheduleModal({
               <button
                 type="button"
                 aria-label={t('common.close')}
-                className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-white"
+                className="flex h-11 w-11 items-center justify-center border-3 border-[var(--border-main)] bg-[var(--bg-primary)]"
                 onClick={onClose}
               >
                 <IconX size={18} />
@@ -1212,7 +1212,7 @@ function RecurringScheduleModal({
 
             {unsupportedSchedule ? (
               <div className="space-y-4">
-                <div className="border-2 border-[var(--accent-error)] bg-red-50 px-4 py-3 text-sm text-[var(--accent-error)]">
+                <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-4 py-3 text-sm text-[var(--accent-error-text)]">
                   <div className="font-bold uppercase">
                     {t('recurringSchedules.unsupported.title')}
                   </div>
@@ -1238,7 +1238,7 @@ function RecurringScheduleModal({
                         key={option}
                         type="button"
                         className={`px-4 py-2 border-2 border-[var(--border-main)] font-bold uppercase ${
-                          preset === option ? 'bg-[var(--accent-warning)]' : 'bg-white'
+                          preset === option ? 'bg-[var(--accent-warning)] text-black' : 'bg-[var(--bg-primary)]'
                         }`}
                         onClick={() => applyGuidedCron(option, timeValue, weekdays, dayOfMonth, hourlyMinute)}
                       >
@@ -1334,7 +1334,7 @@ function RecurringScheduleModal({
                           key={weekday.value}
                           type="button"
                           className={`min-w-12 px-3 py-2 border-2 border-[var(--border-main)] font-bold ${
-                            weekdays.includes(weekday.value) ? 'bg-[var(--accent-warning)]' : 'bg-white'
+                            weekdays.includes(weekday.value) ? 'bg-[var(--accent-warning)] text-black' : 'bg-[var(--bg-primary)]'
                           }`}
                           onClick={() => handleToggleWeekday(weekday.value)}
                         >
@@ -1369,7 +1369,7 @@ function RecurringScheduleModal({
             )}
 
             {displayedErrorMessage ? (
-              <div className="border-2 border-[var(--accent-error)] bg-red-50 px-3 py-2 text-sm text-[var(--accent-error)]">
+              <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-3 py-2 text-sm text-[var(--accent-error-text)]">
                 {displayedErrorMessage}
               </div>
             ) : null}

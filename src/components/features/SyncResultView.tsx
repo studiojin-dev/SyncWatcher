@@ -142,9 +142,9 @@ export default function SyncResultView({
             <span
               className={`px-2 py-1 border-2 text-[10px] font-mono uppercase ${
                 status === 'running'
-                  ? 'bg-[var(--color-accent-warning)] border-[var(--border-main)]'
+                  ? 'bg-[var(--color-accent-warning)] text-black border-[var(--border-main)]'
                   : status === 'completed'
-                    ? 'bg-[var(--accent-success)] text-white border-[var(--border-main)]'
+                    ? 'bg-[var(--accent-success)] text-black border-[var(--border-main)]'
                     : status === 'cancelled'
                       ? 'bg-[var(--bg-tertiary)] border-[var(--border-main)]'
                       : 'bg-[var(--color-accent-error)] text-white border-[var(--border-main)]'
@@ -169,7 +169,7 @@ export default function SyncResultView({
             <button
               type="button"
               onClick={onRequestCancel}
-              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs bg-[var(--color-accent-warning)] hover:opacity-90 inline-flex items-center gap-1"
+              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs bg-[var(--color-accent-warning)] text-black hover:opacity-90 inline-flex items-center gap-1"
             >
               <IconPlayerStop size={14} />
               {t('common.cancel', { defaultValue: 'Cancel' })}

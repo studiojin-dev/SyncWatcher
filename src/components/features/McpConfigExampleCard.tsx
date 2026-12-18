@@ -68,10 +68,10 @@ function McpConfigExampleCard() {
   if (!example && loadError) {
     return (
       <div className="border-2 border-[var(--color-accent-error)] bg-[var(--bg-primary)] p-4">
-        <div className="text-xs font-bold uppercase text-[var(--color-accent-error)]">
+        <div className="text-xs font-bold uppercase text-[var(--accent-error-text)]">
           {t('settings.mcpConfigExampleTitle')}
         </div>
-        <p className="mt-2 text-sm text-[var(--color-accent-error)]">{loadError}</p>
+        <p className="mt-2 text-sm text-[var(--accent-error-text)]">{loadError}</p>
         <button
           type="button"
           onClick={() => {
@@ -114,7 +114,7 @@ function McpConfigExampleCard() {
         </button>
       </div>
       {regenerateError ? (
-        <div className="mb-3 border-2 border-[var(--color-accent-error)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--color-accent-error)]">
+        <div className="mb-3 border-2 border-[var(--color-accent-error)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--accent-error-text)]">
           {regenerateError}
         </div>
       ) : null}

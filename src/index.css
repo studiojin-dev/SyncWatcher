@@ -11,10 +11,10 @@
 
   --color-border-main: #000000;
 
-  --color-accent-main: #5C7CFA;
+  --color-accent-main: #4263EB;
   --color-accent-success: #20E070;
   --color-accent-warning: #FFD43B;
-  --color-accent-error: #FF6B6B;
+  --color-accent-error: #E03131;
 
   /* Shadows - Hard Shadows */
   --shadow-hard: 4px 4px 0 0 #000;
@@ -34,17 +34,30 @@
 
   --text-primary: #000000;
   --text-secondary: #404040;
+  --text-tertiary: #666666;
 
   --border-main: #000000;
   --shadow-color: #000000;
 
-  --accent-main: #5C7CFA;
+  /* Fill colors (backgrounds, dots, borders). Text on main/error/info fills is white;
+     text on success/warning fills is black. */
+  --accent-main: #4263EB;
   --accent-success: #20E070;
   --accent-warning: #FFD43B;
-  --accent-error: #FF6B6B;
+  --accent-error: #E03131;
+  --accent-info: #155EA8;
+
+  /* Text-safe accent colors: >= 4.5:1 on bg-primary/secondary/tertiary */
+  --accent-main-text: #364FC7;
+  --accent-success-text: #1B6E35;
+  --accent-warning-text: #8F4D00;
+  --accent-error-text: #B02525;
+  --accent-info-text: #155EA8;
+
+  /* Soft background for error panels */
+  --accent-error-bg: #FFF5F5;
 }
 
-/* Dark Mode - Terminal Style */
 /* Dark Mode - Terminal Style */
 :root[data-theme="dark"],
 .dark {
@@ -55,10 +68,20 @@
 
   --text-primary: #FFFFFF;
   --text-secondary: #AAAAAA;
+  --text-tertiary: #8A8A8A;
 
-  --border-main: #3B475A;
+  --border-main: #5E6E88;
   --shadow-color: #5C7CFA;
   /* Glow effect shadows */
+
+  /* Text-safe accent colors for dark backgrounds */
+  --accent-main-text: #91A7FF;
+  --accent-success-text: #20E070;
+  --accent-warning-text: #FFD43B;
+  --accent-error-text: #FF8787;
+  --accent-info-text: #74C0FC;
+
+  --accent-error-bg: #2C0A0A;
 }
 
 html,

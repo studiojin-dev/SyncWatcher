@@ -469,7 +469,7 @@ export default function ConflictReviewWindow() {
               type="button"
               disabled={processing || !!confirmRequest}
               onClick={handleCloseWindow}
-              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 hover:bg-[var(--color-accent-warning)]"
+              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 hover:bg-[var(--color-accent-warning)] hover:text-black"
             >
               <IconX size={14} />
               {t('common.close', { defaultValue: 'Close' })}
@@ -660,7 +660,7 @@ export default function ConflictReviewWindow() {
                 }),
                 'info'
               )}
-              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 bg-[var(--accent-success)] text-white disabled:opacity-50"
+              className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 bg-[var(--accent-success)] text-black disabled:opacity-50"
             >
               <IconPlayerPlay size={14} />
               {t('conflict.safeCopy', { defaultValue: '이름 변경 후 복사(권장)' })}
@@ -749,7 +749,7 @@ export default function ConflictReviewWindow() {
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <CardAnimation>
             <div className="neo-box p-6 w-full max-w-md bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-              <h3 className="text-xl font-heading font-bold mb-4 uppercase text-[var(--color-accent-warning)]">
+              <h3 className="text-xl font-heading font-bold mb-4 uppercase text-[var(--accent-warning-text)]">
                 {confirmRequest.title}
               </h3>
               <p className="mb-6 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap break-all">

@@ -133,7 +133,7 @@ function RuleEditor({ index, rule, total, categoryLabel, onChange, onMove, onRem
                     </button>
                     <button
                         type="button"
-                        className="p-1 border border-[var(--border-main)] hover:text-[var(--color-accent-error)] disabled:opacity-30"
+                        className="p-1 border border-[var(--border-main)] hover:text-[var(--accent-error-text)] disabled:opacity-30"
                         onClick={onRemove}
                         disabled={total <= 1}
                         title={t('saveRules.removeRule', { defaultValue: 'Remove rule' })}
@@ -423,7 +423,7 @@ function TemplateForm({ draft, onChange, onSave, onCancel, saving, preview, prev
                 </div>
                 {previewError ? (
                     <div
-                        className="text-xs font-mono text-[var(--color-accent-error)] border-l-2 border-[var(--color-accent-error)] pl-2"
+                        className="text-xs font-mono text-[var(--accent-error-text)] border-l-2 border-[var(--color-accent-error)] pl-2"
                         data-testid="save-rule-preview-error"
                     >
                         {previewError}
@@ -651,7 +651,7 @@ export function SaveRuleTemplatesManager() {
                                             <button
                                                 type="button"
                                                 onClick={() => startEditing(template)}
-                                                className="p-1 hover:text-[var(--accent-main)]"
+                                                className="p-1 hover:text-[var(--accent-main-text)]"
                                                 title={t('common.edit')}
                                                 aria-label={`${t('common.edit')} ${displayName}`}
                                             >
@@ -660,7 +660,7 @@ export function SaveRuleTemplatesManager() {
                                             <button
                                                 type="button"
                                                 onClick={() => startCreating(template)}
-                                                className="p-1 hover:text-[var(--accent-main)]"
+                                                className="p-1 hover:text-[var(--accent-main-text)]"
                                                 title={t('saveRules.duplicate', { defaultValue: 'Duplicate' })}
                                                 aria-label={`${t('saveRules.duplicate', { defaultValue: 'Duplicate' })} ${displayName}`}
                                             >
@@ -670,7 +670,7 @@ export function SaveRuleTemplatesManager() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setConfirmDeleteId(template.id)}
-                                                    className="p-1 hover:text-[var(--color-accent-error)]"
+                                                    className="p-1 hover:text-[var(--accent-error-text)]"
                                                     title={t('common.delete')}
                                                     aria-label={`${t('common.delete')} ${displayName}`}
                                                 >

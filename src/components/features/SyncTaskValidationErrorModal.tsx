@@ -59,7 +59,7 @@ export default function SyncTaskValidationErrorModal({
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <CardAnimation>
         <div className="neo-box p-6 w-full max-w-2xl bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-          <h3 className="text-xl font-heading font-bold mb-3 uppercase text-[var(--color-accent-error)]">
+          <h3 className="text-xl font-heading font-bold mb-3 uppercase text-[var(--accent-error-text)]">
             {t('syncTasks.validationModal.title', {
               defaultValue: 'Validation Error',
             })}

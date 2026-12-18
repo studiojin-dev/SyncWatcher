@@ -51,7 +51,7 @@ export function LicenseCard({ data, detailsLabel }: LicenseCardProps) {
                         href={repoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-2 text-[var(--accent-main)] hover:underline mt-2 inline-block max-w-full truncate"
+                        className="flex items-center gap-2 text-[var(--accent-main-text)] hover:underline mt-2 inline-block max-w-full truncate"
                     >
                         {repoUrl.includes('github.com') ? <IconBrandGithub size={14} /> : <IconExternalLink size={14} />}
                         <span className="truncate">{repoUrl}</span>

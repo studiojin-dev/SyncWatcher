@@ -82,7 +82,7 @@ const ResultTreeRowView = memo(function ResultTreeRowView({
   const isCollapsed = node.isDir && collapsedPaths.has(node.fullPath);
   const toneClass =
     entry?.tone === 'error'
-      ? 'text-[var(--color-accent-error)]'
+      ? 'text-[var(--accent-error-text)]'
       : 'text-[var(--text-secondary)]';
 
   return (
@@ -131,7 +131,7 @@ const ResultTreeRowView = memo(function ResultTreeRowView({
           {node.name}
           {entry?.targetPath ? (
             <span
-              className="ml-2 text-[var(--accent-info)] break-all"
+              className="ml-2 text-[var(--accent-info-text)] break-all"
               title={t('dryRun.savedAs', {
                 path: entry.targetPath,
                 defaultValue: 'Saved as {{path}}',

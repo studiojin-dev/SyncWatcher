@@ -93,14 +93,14 @@ export function ExclusionSetsManager() {
                                         <div className="flex gap-2">
                                             <button
                                                 onClick={() => startEditing(set)}
-                                                className="p-1 hover:text-[var(--accent-main)]"
+                                                className="p-1 hover:text-[var(--accent-main-text)]"
                                                 title="Edit"
                                             >
                                                 <IconEdit size={18} />
                                             </button>
                                             <button
                                                 onClick={() => deleteSet(set.id)}
-                                                className="p-1 hover:text-[var(--color-accent-error)]"
+                                                className="p-1 hover:text-[var(--accent-error-text)]"
                                                 title="Delete"
                                             >
                                                 <IconTrash size={18} />

@@ -35,7 +35,7 @@ export default function AutoUnmountConfirmModal({
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <CardAnimation>
         <div className="neo-box p-6 w-full max-w-lg bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-          <h3 className="text-xl font-heading font-bold mb-3 uppercase text-[var(--color-accent-warning)]">
+          <h3 className="text-xl font-heading font-bold mb-3 uppercase text-[var(--accent-warning-text)]">
             {t('syncTasks.autoUnmountConfirmTitle', { defaultValue: '자동 Unmount 확인' })}
           </h3>
           <p className="mb-3 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap break-all">
