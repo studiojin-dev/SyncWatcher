@@ -144,7 +144,7 @@ function HelpView() {
 
       <section className="neo-box p-6 bg-sky-100 border-3 border-[var(--border-main)]">
         <div className="flex items-start gap-3">
-          <div className="p-2 border-2 border-[var(--border-main)] bg-white">
+          <div className="p-2 border-2 border-[var(--border-main)] bg-[var(--bg-primary)]">
             <IconCalendarRepeat size={24} stroke={2} />
           </div>
           <div>

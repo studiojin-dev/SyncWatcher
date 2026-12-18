@@ -450,7 +450,7 @@ function SettingsView() {
                 {/* Danger Zone */}
                 <div className="mt-8 pt-8 border-t-3 border-[var(--border-main)] border-dashed">
                     <button
-                        className="w-full py-3 border-3 border-dashed border-[var(--color-accent-error)] text-[var(--color-accent-error)] font-black hover:bg-[var(--color-accent-error)] hover:text-white transition-all uppercase"
+                        className="w-full py-3 border-3 border-dashed border-[var(--color-accent-error)] text-[var(--accent-error-text)] font-black hover:bg-[var(--color-accent-error)] hover:text-white transition-all uppercase"
                         onClick={resetSettings}
                     >
                         ⚠ {t('settings.resetDefaults')}

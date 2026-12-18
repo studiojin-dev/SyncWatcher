@@ -25,7 +25,7 @@ export default function FirstRunIntroModal({
       <CardAnimation>
         <div className="neo-box w-full max-w-xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
           <div className="mb-4">
-            <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-warning)]">
+            <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-warning-text)]">
               FIRST RUN
             </p>
             <h2 className="text-2xl font-heading font-black uppercase">

@@ -98,7 +98,7 @@ function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                                 p-1 border-2 transition-colors
                                 ${isActive
                                     ? 'bg-black text-[var(--accent-warning)] border-black'
-                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] border-[var(--border-main)] group-hover:bg-white'
+                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] border-[var(--border-main)] group-hover:bg-[var(--bg-primary)]'
                                 }
                             `}>
                                 <Icon size={22} stroke={2.5} />
@@ -140,7 +140,7 @@ function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                     ) : !isRegistered ? (
                         <div className="flex flex-col gap-2 p-3 bg-[var(--bg-primary)] border-2 border-[var(--border-main)] shadow-[4px_4px_0_0_var(--shadow-color)]">
                             <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent-error)]">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent-error-text)]">
                                     {t('about.unregistered')}
                                 </span>
                                 <div className="w-2 h-2 rounded-full bg-[var(--accent-error)] animate-pulse" />
@@ -176,7 +176,7 @@ function Sidebar({ activeTab, onTabChange }: SidebarProps) {
                     ) : (
                         <div className="flex flex-col gap-2.5 p-3 bg-[var(--bg-tertiary)] border-2 border-[var(--border-main)] shadow-[4px_4px_0_0_var(--shadow-color)] overflow-hidden">
                             <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent-success)]">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent-success-text)]">
                                     {t('about.registered')}
                                 </span>
                                 <div className="w-2 h-2 rounded-full bg-[var(--accent-success)]" />

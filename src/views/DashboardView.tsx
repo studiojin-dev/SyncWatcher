@@ -163,7 +163,7 @@ function DashboardView() {
                             <div className="flex items-center gap-2">
                                 <IconRefresh
                                     size={24}
-                                    className="animate-spin text-[var(--accent-main)]"
+                                    className="animate-spin text-[var(--accent-main-text)]"
                                     aria-label={t('common.loading')}
                                 />
                                 {isAnalyzing && (
@@ -187,7 +187,7 @@ function DashboardView() {
                 <div className="neo-box bg-[var(--color-accent-error)] text-black p-4 flex flex-col items-start gap-4">
                     <p className="font-bold">ERROR: {error}</p>
                     <button
-                        className="bg-white border-2 border-black px-4 py-2 font-bold shadow-[2px_2px_0_0_#000] active:translate-y-1 active:shadow-none transition-all"
+                        className="bg-white text-black border-2 border-black px-4 py-2 font-bold shadow-[2px_2px_0_0_#000] active:translate-y-1 active:shadow-none transition-all"
                         onClick={loadVolumes}
                     >
                         {t('common.retry')}

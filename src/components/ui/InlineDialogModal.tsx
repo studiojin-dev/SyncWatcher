@@ -27,7 +27,7 @@ function getButtonClassName(tone: InlineDialogTone): string {
       return 'bg-[var(--accent-main)] text-white';
     case 'neutral':
     default:
-      return 'bg-white text-[var(--text-primary)]';
+      return 'bg-[var(--bg-primary)] text-[var(--text-primary)]';
   }
 }
 

@@ -352,7 +352,7 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
                             ) : (
                                 <>
                                     {isPrereleaseVersion(updateInfo.version) && (
-                                        <p className="text-xs font-bold text-[var(--accent-warning)]">
+                                        <p className="text-xs font-bold text-[var(--accent-warning-text)]">
                                             {t('update.prereleaseNotice')}
                                         </p>
                                     )}
@@ -393,7 +393,7 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
 
                     {state === 'error' && (
                         <div className="space-y-2">
-                            <p className="text-sm font-bold text-[var(--accent-error)]">
+                            <p className="text-sm font-bold text-[var(--accent-error-text)]">
                                 {t('update.error')}
                             </p>
                             <p className="font-mono text-xs text-[var(--text-secondary)]">
@@ -418,14 +418,14 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
                                     href={updateInfo?.storeUrl ?? fallbackStoreUrl ?? '#'}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:opacity-90 shadow-[3px_3px_0_0_var(--shadow-color)] transition-all"
+                                    className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-black hover:opacity-90 shadow-[3px_3px_0_0_var(--shadow-color)] transition-all"
                                 >
                                     {t('update.openAppStore')}
                                 </a>
                             ) : (
                                 <button
                                     onClick={() => void handleUpdate()}
-                                    className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:opacity-90 shadow-[3px_3px_0_0_var(--shadow-color)] transition-all"
+                                    className="border-2 border-[var(--border-main)] bg-[var(--accent-success)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-black hover:opacity-90 shadow-[3px_3px_0_0_var(--shadow-color)] transition-all"
                                 >
                                     {t('update.updateNow')}
                                 </button>

@@ -117,11 +117,11 @@ function renderLastLog(
   const renderedMessage = `${taskStatus.lastLog.message}${progressSuffix}`;
   const toneClass =
     taskStatus.lastLog.level === 'success'
-      ? 'text-[var(--accent-success)]'
+      ? 'text-[var(--accent-success-text)]'
       : taskStatus.lastLog.level === 'error'
-        ? 'text-[var(--color-accent-error)]'
+        ? 'text-[var(--accent-error-text)]'
         : taskStatus.lastLog.level === 'warning'
-          ? 'text-[var(--color-accent-warning)]'
+          ? 'text-[var(--accent-warning-text)]'
           : 'text-[var(--text-primary)]';
 
   return (
@@ -187,7 +187,7 @@ function SyncTaskList({
                         className={`px-1.5 py-0.5 text-[10px] font-bold border-2 transition-colors ${
                           task.checksumMode
                             ? 'border-black bg-[var(--color-accent-warning)] text-black'
-                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] text-[var(--text-tertiary)] opacity-40 grayscale'
+                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
                         title="Checksum Mode"
                       >
@@ -196,8 +196,8 @@ function SyncTaskList({
                       <span
                         className={`p-0.5 border-2 transition-colors flex items-center justify-center ${
                           task.watchMode
-                            ? 'border-black bg-[var(--accent-success)] text-white'
-                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] text-[var(--text-tertiary)] opacity-40 grayscale'
+                            ? 'border-black bg-[var(--accent-success)] text-black'
+                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
                         title="Watch Mode"
                       >
@@ -207,7 +207,7 @@ function SyncTaskList({
                         className={`p-0.5 border-2 transition-colors flex items-center justify-center ${
                           task.autoUnmount
                             ? 'border-black bg-[var(--accent-main)] text-white'
-                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] text-[var(--text-tertiary)] opacity-40 grayscale'
+                            : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
                         title="Auto Unmount"
                       >
@@ -230,7 +230,7 @@ function SyncTaskList({
                     <button
                       className={`p-2 border-2 border-[var(--border-main)] transition-all ${
                         isDryRunning
-                          ? 'bg-[var(--color-accent-warning)] animate-pulse'
+                          ? 'bg-[var(--color-accent-warning)] text-black animate-pulse'
                           : 'hover:bg-[var(--bg-tertiary)]'
                       }`}
                       onClick={() => onDryRun(task)}
@@ -273,7 +273,7 @@ function SyncTaskList({
                         watchTogglePendingIds.has(task.id)
                           ? 'opacity-60 cursor-not-allowed'
                           : watchingTaskIds.has(task.id)
-                            ? 'bg-[var(--accent-success)] text-white'
+                            ? 'bg-[var(--accent-success)] text-black'
                             : 'hover:bg-[var(--bg-tertiary)]'
                       }`}
                       onClick={() => onToggleWatchMode(task)}
@@ -328,7 +328,7 @@ function SyncTaskList({
                     </button>
                   </div>
                   <div className="font-mono text-xs bg-[var(--bg-secondary)] p-2 border-2 border-[var(--border-main)] mb-1 break-all">
-                    <span className="font-bold text-[var(--accent-main)]">
+                    <span className="font-bold text-[var(--accent-main-text)]">
                       SRC:
                     </span>{' '}
                     {task.source}
@@ -338,14 +338,14 @@ function SyncTaskList({
                       key={`${extra.source}-${index}`}
                       className="font-mono text-xs bg-[var(--bg-secondary)] p-2 border-2 border-[var(--border-main)] mb-1 break-all"
                     >
-                      <span className="font-bold text-[var(--accent-main)]">
+                      <span className="font-bold text-[var(--accent-main-text)]">
                         SRC {String.fromCharCode('B'.charCodeAt(0) + index)}:
                       </span>{' '}
                       {extra.source}
                     </div>
                   ))}
                   <div className="font-mono text-xs bg-[var(--bg-secondary)] p-2 border-2 border-[var(--border-main)] break-all">
-                    <span className="font-bold text-[var(--accent-success)]">
+                    <span className="font-bold text-[var(--accent-success-text)]">
                       DST:
                     </span>{' '}
                     {task.target}

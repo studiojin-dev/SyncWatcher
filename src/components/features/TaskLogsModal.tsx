@@ -141,9 +141,9 @@ export default function TaskLogsModal({ taskId, taskName, onBack }: TaskLogsModa
 
     const getLevelColor = (level: string) => {
         switch (level.toLowerCase()) {
-            case 'error': return 'text-[var(--accent-error)]';
-            case 'warning': return 'text-[var(--accent-warning)]';
-            case 'success': return 'text-[var(--accent-success)]';
+            case 'error': return 'text-[var(--accent-error-text)]';
+            case 'warning': return 'text-[var(--accent-warning-text)]';
+            case 'success': return 'text-[var(--accent-success-text)]';
             default: return 'text-[var(--text-secondary)]';
         }
     };

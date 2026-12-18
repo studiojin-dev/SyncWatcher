@@ -152,13 +152,13 @@ function SyncTaskSourceRecommendationModal({
                     </div>
                     <div className="mt-3 space-y-2 font-mono text-xs">
                       <div className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] p-2 break-all">
-                        <span className="font-bold text-[var(--color-accent-error)]">
+                        <span className="font-bold text-[var(--accent-error-text)]">
                           CURRENT:
                         </span>{' '}
                         {recommendation.currentUuidType.toUpperCase()} {recommendation.currentUuid}
                       </div>
                       <div className="border-2 border-[var(--border-main)] bg-[var(--bg-primary)] p-2 break-all">
-                        <span className="font-bold text-[var(--accent-success)]">
+                        <span className="font-bold text-[var(--accent-success-text)]">
                           PROPOSED:
                         </span>{' '}
                         {recommendation.proposedUuidType.toUpperCase()} {recommendation.proposedUuid}
