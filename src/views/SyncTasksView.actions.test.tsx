@@ -649,4 +649,63 @@ describe('SyncTasksView sync and watch confirmations', () => {
       );
     });
   });
+  it('asks the user to re-select the folder when App Store folder access cannot be captured', async () => {
+    syncTasksState.tasks = [];
+
+    invokeMock.mockImplementation(async (command: string, payload?: Record<string, unknown>) => {
+      if (command === 'list_conflict_review_sessions') {
+        return [];
+      }
+      if (command === 'get_distribution_info') {
+        return {
+          channel: 'app_store',
+          purchaseProvider: 'app_store',
+          canSelfUpdate: false,
+          appStoreAppId: '123456789',
+          appStoreCountry: 'us',
+          appStoreUrl: 'https://apps.apple.com/us/app/id123456789',
+          legacyImportAvailable: false,
+        };
+      }
+      if (command === 'get_removable_volumes') {
+        return [];
+      }
+      if (command === 'capture_path_access') {
+        // The sandbox returned no security-scoped bookmark for this path.
+        return { path: payload?.path as string, bookmark: '' };
+      }
+      if (command === 'runtime_validate_tasks') {
+        return { ok: true, issue: null };
+      }
+      return undefined;
+    });
+
+    renderWithMantine(<SyncTasksView />);
+
+    fireEvent.click(screen.getByText('syncTasks.addTask'));
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    fireEvent.change(screen.getByPlaceholderText('MY_BACKUP_TASK'), {
+      target: { value: 'Sandbox Task' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('/path/to/source'), {
+      target: { value: '/Volumes/source' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('/path/to/target'), {
+      target: { value: '/Volumes/target' },
+    });
+    fireEvent.click(screen.getByText('syncTasks.save'));
+
+    await waitFor(() => {
+      expect(showToastMock).toHaveBeenCalledWith(
+        expect.stringContaining('syncTasks.errors.folderAccessRequired'),
+        'warning',
+      );
+    });
+    // Regression: this used to show the unrelated "Select Volume" label.
+    expect(showToastMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('syncTasks.selectVolume'),
+      'warning',
+    );
+    expect(addTaskMock).not.toHaveBeenCalled();
+  });
 });

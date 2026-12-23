@@ -67,6 +67,8 @@ describe('DialogSurface', () => {
 
     const dialog = screen.getByRole('dialog');
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    // No action is pre-selected, so a stray Enter cannot confirm anything.
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
   });
 
   it('returns focus to the opener when it closes', async () => {

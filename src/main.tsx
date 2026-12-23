@@ -5,7 +5,6 @@ import '@mantine/core/styles.css';
 import './styles/design-system.css';
 import './index.css';
 import './i18n';
-import { MotionConfig } from 'framer-motion';
 import InitialBootOverlay from './components/ui/InitialBootOverlay';
 
 const App = lazy(() => import('./App'));
@@ -73,12 +72,9 @@ const theme = createTheme({
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <MantineProvider theme={theme}>
-      {/* reducedMotion="user": 시스템의 '동작 줄이기' 설정 시 이동/크기 애니메이션을 끈다. */}
-      <MotionConfig reducedMotion="user">
-        <Suspense fallback={<InitialBootOverlay />}>
-          <App />
-        </Suspense>
-      </MotionConfig>
+      <Suspense fallback={<InitialBootOverlay />}>
+        <App />
+      </Suspense>
     </MantineProvider>
   </StrictMode>,
 );

@@ -64,10 +64,13 @@ interface ToastContainerProps {
 function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
     const { t } = useTranslation();
 
-    // 컨테이너는 항상 렌더링되어 있어야 새 토스트가 라이브 리전 변경으로 읽힌다.
+    // 라이브 리전은 내용이 들어오기 전에 이미 문서에 있어야 추가분이 읽힌다.
+    // 그래서 컨테이너를 항상 렌더링하고 여기에 aria-live 를 둔다.
     return (
         <div
             role="region"
+            aria-live="polite"
+            aria-relevant="additions text"
             aria-label={t('common.notifications', { defaultValue: 'Notifications' })}
             style={{
                 position: 'fixed',
@@ -151,8 +154,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
 
     return (
         <motion.div
-            role={isUrgent ? 'alert' : 'status'}
-            aria-live={isUrgent ? 'assertive' : 'polite'}
+            role={isUrgent ? 'alert' : undefined}
             aria-atomic="true"
             data-toast-type={toast.type}
             initial={{ opacity: 0, x: 50, scale: 0.9 }}

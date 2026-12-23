@@ -50,24 +50,27 @@ describe('ToastProvider', () => {
     vi.useRealTimers();
   });
 
-  it('keeps a labelled notification region mounted before any toast appears', () => {
+  it('keeps a labelled polite live region mounted before any toast appears', () => {
     renderToasts();
 
-    expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
   });
 
-  it('announces success and info toasts politely', () => {
+  it('adds success and info toasts to the polite region without interrupting', () => {
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'success' }));
     fireEvent.click(screen.getByRole('button', { name: 'info' }));
 
-    const statuses = screen.getAllByRole('status');
-    expect(statuses.map((node) => node.textContent)).toEqual(['Saved', 'Heads up']);
-    expect(statuses[0]).toHaveAttribute('aria-live', 'polite');
-    expect(statuses[1]).toHaveAttribute('data-toast-type', 'info');
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).toHaveTextContent('Saved');
+    expect(region).toHaveTextContent('Heads up');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(region.querySelector('[data-toast-type="info"]')).toHaveTextContent('Heads up');
   });
 
-  it('announces error and warning toasts assertively', () => {
+  it('announces error and warning toasts as alerts', () => {
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'error' }));
     fireEvent.click(screen.getByRole('button', { name: 'warning' }));
@@ -77,7 +80,7 @@ describe('ToastProvider', () => {
       'Disk full',
       'Target will be created',
     ]);
-    expect(alerts[0]).toHaveAttribute('aria-live', 'assertive');
+    expect(alerts[0]).toHaveAttribute('aria-atomic', 'true');
   });
 
   it('gives the dismiss button an accessible name and removes the toast', async () => {
@@ -93,17 +96,18 @@ describe('ToastProvider', () => {
     vi.useFakeTimers();
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'success' }));
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).toHaveTextContent('Saved');
 
     act(() => {
       vi.advanceTimersByTime(3999);
     });
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(region).toHaveTextContent('Saved');
 
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(region).toBeEmptyDOMElement();
   });
 
   it('throws when used outside the provider', () => {
