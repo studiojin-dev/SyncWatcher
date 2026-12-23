@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import { listen } from '../../utils/tauriEvents';
 import { openPath } from '@tauri-apps/plugin-opener';
@@ -13,6 +13,7 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { CardAnimation } from '../ui/Animations';
+import DialogSurface from '../ui/DialogSurface';
 import { useToast } from '../ui/Toast';
 import { useSettings } from '../../hooks/useSettings';
 import { formatBytes } from '../../utils/formatBytes';
@@ -99,6 +100,8 @@ function isSessionNotFoundError(error: unknown): boolean {
 
 export default function ConflictReviewWindow() {
   const { t } = useTranslation();
+  const confirmTitleId = useId();
+  const confirmMessageId = useId();
   const { showToast } = useToast();
   const { settings } = useSettings();
   const [sessionId, setSessionId] = useState<string | null>(() => getInitialSessionId());
@@ -427,16 +430,16 @@ export default function ConflictReviewWindow() {
         onClick={() => void openPath(sourcePath)}
         className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 hover:bg-[var(--bg-tertiary)]"
       >
-        <IconExternalLink size={14} />
-        Source 열기
+        <IconExternalLink size={14} aria-hidden="true" />
+        {t('conflict.openSource', { defaultValue: 'Source 열기' })}
       </button>
       <button
         type="button"
         onClick={() => void openPath(targetPath)}
         className="px-3 py-2 border-2 border-[var(--border-main)] font-mono text-xs inline-flex items-center gap-1 hover:bg-[var(--bg-tertiary)]"
       >
-        <IconExternalLink size={14} />
-        Target 열기
+        <IconExternalLink size={14} aria-hidden="true" />
+        {t('conflict.openTarget', { defaultValue: 'Target 열기' })}
       </button>
     </div>
   );
@@ -629,7 +632,11 @@ export default function ConflictReviewWindow() {
               {t('conflict.listTitle', { defaultValue: '확인이 필요한 목록' })}
             </h2>
             <p className="text-xs font-mono text-[var(--text-secondary)]">
-              pending {pendingItems.length} · selected {selectedPendingItems.length}
+              {t('conflict.selectionSummary', {
+                pending: pendingItems.length,
+                selected: selectedPendingItems.length,
+                defaultValue: 'pending {{pending}} · selected {{selected}}',
+              })}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -703,11 +710,25 @@ export default function ConflictReviewWindow() {
                     disabled={!isPending(item)}
                     onChange={() => toggleSelect(item)}
                     onClick={(event) => event.stopPropagation()}
+                    aria-label={t('conflict.selectItem', {
+                      path: item.relativePath,
+                      defaultValue: 'Select {{path}}',
+                    })}
                     className="mt-0.5"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-xs break-all">
-                      {item.sourcePath} → {item.targetPath}
+                      <button
+                        type="button"
+                        aria-current={focusedItemId === item.id ? 'true' : undefined}
+                        className="text-left break-all focus-visible:outline-2 focus-visible:outline-offset-2"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setFocusedItemId(item.id);
+                        }}
+                      >
+                        {item.sourcePath} → {item.targetPath}
+                      </button>
                       <span className="ml-2 text-[10px] px-1 py-0.5 border border-[var(--border-main)] bg-[var(--bg-primary)] uppercase">
                         {item.status}
                       </span>
@@ -715,20 +736,20 @@ export default function ConflictReviewWindow() {
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 mt-2 text-[11px] font-mono">
                       <div className="border border-[var(--border-main)] p-2 bg-[var(--bg-primary)]">
                         <div className="uppercase text-[10px] mb-1">Source</div>
-                        <div>size: {formatBytes(item.source.size, settings.dataUnitSystem)}</div>
-                        <div>modified: {formatDate(item.source.modifiedUnixMs)}</div>
-                        <div>created: {formatDate(item.source.createdUnixMs)}</div>
+                        <div>{t('conflict.fieldSize', { defaultValue: 'size' })}: {formatBytes(item.source.size, settings.dataUnitSystem)}</div>
+                        <div>{t('conflict.fieldModified', { defaultValue: 'modified' })}: {formatDate(item.source.modifiedUnixMs)}</div>
+                        <div>{t('conflict.fieldCreated', { defaultValue: 'created' })}: {formatDate(item.source.createdUnixMs)}</div>
                       </div>
                       <div className="border border-[var(--border-main)] p-2 bg-[var(--bg-primary)]">
                         <div className="uppercase text-[10px] mb-1">Target</div>
-                        <div>size: {formatBytes(item.target.size, settings.dataUnitSystem)}</div>
-                        <div>modified: {formatDate(item.target.modifiedUnixMs)}</div>
-                        <div>created: {formatDate(item.target.createdUnixMs)}</div>
+                        <div>{t('conflict.fieldSize', { defaultValue: 'size' })}: {formatBytes(item.target.size, settings.dataUnitSystem)}</div>
+                        <div>{t('conflict.fieldModified', { defaultValue: 'modified' })}: {formatDate(item.target.modifiedUnixMs)}</div>
+                        <div>{t('conflict.fieldCreated', { defaultValue: 'created' })}: {formatDate(item.target.createdUnixMs)}</div>
                       </div>
                     </div>
                     {item.note ? (
                       <div className="mt-1 text-[10px] font-mono text-[var(--text-secondary)] break-all">
-                        note: {item.note}
+                        {t('conflict.fieldNote', { defaultValue: 'note' })}: {item.note}
                       </div>
                     ) : null}
                   </div>
@@ -748,11 +769,17 @@ export default function ConflictReviewWindow() {
       {confirmRequest ? (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <CardAnimation>
-            <div className="neo-box p-6 w-full max-w-md bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-              <h3 className="text-xl font-heading font-bold mb-4 uppercase text-[var(--accent-warning-text)]">
+            <DialogSurface
+              role="alertdialog"
+              labelledBy={confirmTitleId}
+              describedBy={confirmMessageId}
+              onEscape={() => setConfirmRequest(null)}
+              className="neo-box p-6 w-full max-w-md bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+            >
+              <h3 id={confirmTitleId} className="text-xl font-heading font-bold mb-4 uppercase text-[var(--accent-warning-text)]">
                 {confirmRequest.title}
               </h3>
-              <p className="mb-6 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap break-all">
+              <p id={confirmMessageId} className="mb-6 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap break-all">
                 {confirmRequest.message}
               </p>
               <div className="flex gap-3 justify-end">
@@ -771,7 +798,7 @@ export default function ConflictReviewWindow() {
                   {t('common.yes', { defaultValue: '예' })}
                 </button>
               </div>
-            </div>
+            </DialogSurface>
           </CardAnimation>
         </div>
       ) : null}

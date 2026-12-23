@@ -97,7 +97,7 @@ function renderLastLog(
               : 'syncTasks.watchStatusIdle';
 
     return (
-      <span className="text-[var(--text-secondary)] opacity-50 shrink-0">
+      <span className="text-[var(--text-secondary)] shrink-0">
         {t(fallbackKey, {
           defaultValue:
             taskStatus?.status === 'watching'
@@ -189,7 +189,9 @@ function SyncTaskList({
                             ? 'border-black bg-[var(--color-accent-warning)] text-black'
                             : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
-                        title="Checksum Mode"
+                        role="img"
+                        aria-label={`${t('syncTasks.checksumMode', { defaultValue: 'Checksum Mode' })}: ${task.checksumMode ? t('common.on', { defaultValue: 'On' }) : t('common.off', { defaultValue: 'Off' })}`}
+                        title={t('syncTasks.checksumMode', { defaultValue: 'Checksum Mode' })}
                       >
                         CHK
                       </span>
@@ -199,9 +201,11 @@ function SyncTaskList({
                             ? 'border-black bg-[var(--accent-success)] text-black'
                             : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
-                        title="Watch Mode"
+                        role="img"
+                        aria-label={`${t('syncTasks.watchMode', { defaultValue: 'Watch Mode' })}: ${task.watchMode ? t('common.on', { defaultValue: 'On' }) : t('common.off', { defaultValue: 'Off' })}`}
+                        title={t('syncTasks.watchMode', { defaultValue: 'Watch Mode' })}
                       >
-                        <IconEye size={12} stroke={3} />
+                        <IconEye size={12} stroke={3} aria-hidden="true" />
                       </span>
                       <span
                         className={`p-0.5 border-2 transition-colors flex items-center justify-center ${
@@ -209,9 +213,11 @@ function SyncTaskList({
                             ? 'border-black bg-[var(--accent-main)] text-white'
                             : 'border-[var(--border-main)] bg-[var(--bg-secondary)] border-dashed text-[var(--text-secondary)] grayscale'
                         }`}
-                        title="Auto Unmount"
+                        role="img"
+                        aria-label={`${t('syncTasks.autoUnmount', { defaultValue: 'Auto Unmount' })}: ${task.autoUnmount ? t('common.on', { defaultValue: 'On' }) : t('common.off', { defaultValue: 'Off' })}`}
+                        title={t('syncTasks.autoUnmount', { defaultValue: 'Auto Unmount' })}
                       >
-                        <IconDisc size={12} stroke={3} />
+                        <IconDisc size={12} stroke={3} aria-hidden="true" />
                       </span>
                       {task.saveRuleId ? (
                         <span
@@ -233,7 +239,15 @@ function SyncTaskList({
                           ? 'bg-[var(--color-accent-warning)] text-black animate-pulse'
                           : 'hover:bg-[var(--bg-tertiary)]'
                       }`}
+                      type="button"
                       onClick={() => onDryRun(task)}
+                      aria-label={
+                        hasDryRunSession
+                          ? t('syncTasks.dryRun')
+                          : isDryRunning
+                            ? t('syncTasks.cancelDryRun', { defaultValue: 'Cancel Dry Run' })
+                            : t('syncTasks.dryRun')
+                      }
                       title={
                         hasDryRunSession
                           ? t('syncTasks.dryRun')
@@ -243,9 +257,9 @@ function SyncTaskList({
                       }
                     >
                       {isDryRunning ? (
-                        <IconPlayerStop size={20} stroke={2} />
+                        <IconPlayerStop size={20} stroke={2} aria-hidden="true" />
                       ) : (
-                        <IconFlask size={20} stroke={2} />
+                        <IconFlask size={20} stroke={2} aria-hidden="true" />
                       )}
                     </button>
                     <button
@@ -254,8 +268,14 @@ function SyncTaskList({
                           ? 'bg-[var(--color-accent-error)] animate-pulse text-white'
                           : 'bg-[var(--accent-main)] text-white hover:shadow-[2px_2px_0_0_black]'
                       }`}
+                      type="button"
                       onClick={() => onSync(task)}
                       disabled={syncing !== null && syncing !== task.id}
+                      aria-label={
+                        syncing === task.id
+                          ? t('syncTasks.cancelSync', { defaultValue: 'Cancel Sync' })
+                          : t('syncTasks.startSync')
+                      }
                       title={
                         syncing === task.id
                           ? t('common.cancel', { defaultValue: '취소' })
@@ -263,9 +283,9 @@ function SyncTaskList({
                       }
                     >
                       {syncing === task.id ? (
-                        <IconPlayerStop size={20} stroke={2} />
+                        <IconPlayerStop size={20} stroke={2} aria-hidden="true" />
                       ) : (
-                        <IconPlayerPlay size={20} stroke={2} />
+                        <IconPlayerPlay size={20} stroke={2} aria-hidden="true" />
                       )}
                     </button>
                     <button
@@ -276,30 +296,41 @@ function SyncTaskList({
                             ? 'bg-[var(--accent-success)] text-black'
                             : 'hover:bg-[var(--bg-tertiary)]'
                       }`}
+                      type="button"
                       onClick={() => onToggleWatchMode(task)}
                       disabled={watchTogglePendingIds.has(task.id)}
+                      aria-pressed={watchingTaskIds.has(task.id)}
+                      aria-label={
+                        (task.watchMode ?? false)
+                          ? t('syncTasks.watchToggleOff')
+                          : t('syncTasks.watchToggleOn')
+                      }
                       title={
                         (task.watchMode ?? false)
                           ? t('syncTasks.watchToggleOff')
                           : t('syncTasks.watchToggleOn')
                       }
                     >
-                      <IconEye size={20} stroke={2} />
+                      <IconEye size={20} stroke={2} aria-hidden="true" />
                     </button>
                     {queuedTaskIds.has(task.id) ? (
-                      <span className="px-2 py-1 text-[10px] font-bold border-2 border-[var(--border-main)] bg-[var(--color-accent-warning)] text-black">
+                      <span role="status" className="px-2 py-1 text-[10px] font-bold border-2 border-[var(--border-main)] bg-[var(--color-accent-warning)] text-black">
                         QUEUED
                       </span>
                     ) : null}
                     <div className="w-[2px] h-auto bg-[var(--border-main)] mx-1"></div>
                     <button
                       className="px-3 py-1 font-bold font-mono text-xs border-2 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)]"
+                      type="button"
+                      aria-label={`${t('syncTasks.editTask', { defaultValue: 'Edit Task' })}: ${task.name}`}
                       onClick={() => onEditTask(task)}
                     >
                       EDIT
                     </button>
                     <button
                       className="px-3 py-1 font-bold font-mono text-xs border-2 border-[var(--border-main)] hover:bg-[var(--color-accent-error)] hover:text-white transition-colors"
+                      type="button"
+                      aria-label={`${t('syncTasks.deleteTask', { defaultValue: 'Delete Task' })}: ${task.name}`}
                       onClick={() => onDeleteTask(task)}
                     >
                       DEL
@@ -312,19 +343,25 @@ function SyncTaskList({
                           getPatternsForSets(task.exclusionSets || []),
                         )
                       }
+                      type="button"
+                      aria-label={t('orphan.title', {
+                        defaultValue: 'Orphan Files',
+                      })}
                       title={t('orphan.title', {
                         defaultValue: 'Orphan Files',
                       })}
                     >
-                      <IconGhost size={20} stroke={2} />
+                      <IconGhost size={20} stroke={2} aria-hidden="true" />
                     </button>
                     <div className="w-[2px] h-auto bg-[var(--border-main)] mx-1"></div>
                     <button
                       className="p-2 border-2 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] transition-colors"
+                      type="button"
                       onClick={() => onShowLogs(task)}
-                      title="View Logs"
+                      aria-label={t('recurringSchedules.viewLogs', { defaultValue: 'View Logs' })}
+                      title={t('recurringSchedules.viewLogs', { defaultValue: 'View Logs' })}
                     >
-                      <IconList size={20} stroke={2} />
+                      <IconList size={20} stroke={2} aria-hidden="true" />
                     </button>
                   </div>
                   <div className="font-mono text-xs bg-[var(--bg-secondary)] p-2 border-2 border-[var(--border-main)] mb-1 break-all">

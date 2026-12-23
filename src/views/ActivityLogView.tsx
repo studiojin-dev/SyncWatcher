@@ -98,7 +98,7 @@ function ActivityLogView() {
           </div>
         ))}
         {logs.length === 0 && (
-          <div className="text-center py-12 text-[var(--text-secondary)] opacity-50">
+          <div className="text-center py-12 text-[var(--text-secondary)]">
             - NO LOG DATA AVAILABLE -
           </div>
         )}

@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '../../utils/tauriEvents';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSyncTasksContext } from '../../context/SyncTasksContext';
 import { useToast } from '../ui/Toast';
 import { listenConfigStoreChanged } from '../../utils/configStore';
@@ -27,6 +28,7 @@ function SyncTaskSourceRecommendationBridge({
 }: SyncTaskSourceRecommendationBridgeProps) {
   const { loaded, tasks, updateTask } = useSyncTasksContext();
   const { showToast } = useToast();
+  const { t } = useTranslation();
   const [recommendations, setRecommendations] = useState<
     SyncTaskSourceRecommendation[]
   >([]);
@@ -81,10 +83,15 @@ function SyncTaskSourceRecommendationBridge({
       if (nextRecommendations.length > 0) {
         setOpen(true);
       } else if (reason === 'request') {
-        showToast('현재 제안할 수 있는 UUID 업데이트가 없습니다.', 'info');
+        showToast(
+          t('sourceRecommendation.noneAvailable', {
+            defaultValue: '현재 제안할 수 있는 UUID 업데이트가 없습니다.',
+          }),
+          'info',
+        );
       }
     },
-    [reviewRequestTaskId, showToast, tasks],
+    [reviewRequestTaskId, showToast, t, tasks],
   );
 
   useEffect(() => {
@@ -135,7 +142,12 @@ function SyncTaskSourceRecommendationBridge({
     async (recommendation: SyncTaskSourceRecommendation) => {
       const task = tasks.find((candidate) => candidate.id === recommendation.taskId);
       if (!task) {
-        showToast('SyncTask를 찾을 수 없습니다.', 'error');
+        showToast(
+          t('sourceRecommendation.taskNotFound', {
+            defaultValue: 'SyncTask를 찾을 수 없습니다.',
+          }),
+          'error',
+        );
         return;
       }
 
@@ -145,7 +157,13 @@ function SyncTaskSourceRecommendationBridge({
           recommendation.taskId,
           buildRecommendationTaskUpdate(task, recommendation),
         );
-        showToast(`UUID source updated: ${recommendation.taskName}`, 'success');
+        showToast(
+          t('sourceRecommendation.updated', {
+            taskName: recommendation.taskName,
+            defaultValue: 'UUID source updated: {{taskName}}',
+          }),
+          'success',
+        );
         await loadRecommendations('background');
       } catch (error) {
         showToast(String(error), 'error');
@@ -153,7 +171,7 @@ function SyncTaskSourceRecommendationBridge({
         setBusyTaskId(null);
       }
     },
-    [loadRecommendations, showToast, tasks, updateTask],
+    [loadRecommendations, showToast, t, tasks, updateTask],
   );
 
   const handleDismiss = useCallback((recommendation: SyncTaskSourceRecommendation) => {

@@ -1,4 +1,6 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogSurface from './DialogSurface';
 import { CardAnimation } from './Animations';
 
 interface FirstRunIntroModalProps {
@@ -15,6 +17,8 @@ export default function FirstRunIntroModal({
   onEnable,
 }: FirstRunIntroModalProps) {
   const { t } = useTranslation();
+  const titleId = useId();
+  const descriptionId = useId();
 
   if (!opened) {
     return null;
@@ -23,17 +27,23 @@ export default function FirstRunIntroModal({
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
       <CardAnimation>
-        <div className="neo-box w-full max-w-xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+        <DialogSurface
+          labelledBy={titleId}
+          describedBy={descriptionId}
+          busy={busy}
+          onEscape={busy ? undefined : onDismiss}
+          className="neo-box w-full max-w-xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+        >
           <div className="mb-4">
             <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-warning-text)]">
               FIRST RUN
             </p>
-            <h2 className="text-2xl font-heading font-black uppercase">
+            <h2 id={titleId} className="text-2xl font-heading font-black uppercase">
               {t('app.firstRunIntroTitle')}
             </h2>
           </div>
 
-          <p className="mb-4 text-sm text-[var(--text-primary)]">
+          <p id={descriptionId} className="mb-4 text-sm text-[var(--text-primary)]">
             {t('app.firstRunIntroDescription')}
           </p>
 
@@ -67,7 +77,7 @@ export default function FirstRunIntroModal({
               {busy ? t('common.loading') : t('app.firstRunIntroEnable')}
             </button>
           </div>
-        </div>
+        </DialogSurface>
       </CardAnimation>
     </div>
   );

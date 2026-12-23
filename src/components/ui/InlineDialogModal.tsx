@@ -1,4 +1,6 @@
+import { useId } from 'react';
 import { useDialogAttention } from '../../hooks/useDialogAttention';
+import DialogSurface from './DialogSurface';
 import { CardAnimation } from './Animations';
 
 export type InlineDialogTone = 'primary' | 'warning' | 'danger' | 'neutral';
@@ -39,6 +41,8 @@ export default function InlineDialogModal({
   onAction,
 }: InlineDialogModalProps) {
   useDialogAttention(opened);
+  const titleId = useId();
+  const messageId = useId();
 
   if (!opened) {
     return null;
@@ -47,11 +51,16 @@ export default function InlineDialogModal({
   return (
     <div className="fixed inset-0 z-[125] flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
       <CardAnimation>
-        <div className="neo-box w-full max-w-xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-          <h2 className="text-2xl font-heading font-black uppercase mb-4">
+        <DialogSurface
+          role="alertdialog"
+          labelledBy={titleId}
+          describedBy={messageId}
+          className="neo-box w-full max-w-xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+        >
+          <h2 id={titleId} className="text-2xl font-heading font-black uppercase mb-4">
             {title}
           </h2>
-          <p className="mb-6 whitespace-pre-wrap break-all text-sm text-[var(--text-primary)]">
+          <p id={messageId} className="mb-6 whitespace-pre-wrap break-all text-sm text-[var(--text-primary)]">
             {message}
           </p>
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -66,7 +75,7 @@ export default function InlineDialogModal({
               </button>
             ))}
           </div>
-        </div>
+        </DialogSurface>
       </CardAnimation>
     </div>
   );

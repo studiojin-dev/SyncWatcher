@@ -389,7 +389,12 @@ export function useSyncTaskActions({
             return { path, bookmark: trimmedBookmark };
           }
           if (!path.trim()) {
-            showToast(`${label}: Path is required.`, 'warning');
+            showToast(
+              `${label}: ${t('syncTasks.errors.pathRequired', {
+                defaultValue: 'Path is required.',
+              })}`,
+              'warning',
+            );
             return null;
           }
 
@@ -398,7 +403,7 @@ export function useSyncTaskActions({
             const bookmark = captured.bookmark?.trim() ?? '';
             if (!bookmark) {
               showToast(
-                `${label}: ${t('syncTasks.selectVolume', {
+                `${label}: ${t('syncTasks.errors.folderAccessRequired', {
                   defaultValue: 'Select the folder again with Browse to grant access.',
                 })}`,
                 'warning',

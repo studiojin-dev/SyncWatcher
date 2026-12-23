@@ -159,23 +159,28 @@ export default function TaskLogsModal({ taskId, taskName, onBack }: TaskLogsModa
                                 {t('logs.title', { defaultValue: 'TASK LOGS' })}
                             </h3>
                             <p className="text-xs font-mono text-[var(--text-secondary)]">
-                                {taskName} ({taskId}) • {logs.length} Lines
+                                {taskName} ({taskId}) • {t('logs.lineCount', { count: logs.length, defaultValue: '{{count}} Lines' })}
                             </p>
                         </div>
                         <div className="flex gap-2 items-center">
                             <button
+                                type="button"
+                                aria-pressed={autoScroll}
+                                aria-label={t('logs.autoScroll', { defaultValue: 'Auto Scroll' })}
                                 onClick={() => setAutoScroll(!autoScroll)}
                                 className={`p-2 transition-colors border-2 ${autoScroll ? 'bg-[var(--accent-main)] text-white border-[var(--border-main)]' : 'border-[var(--border-main)] text-[var(--text-tertiary)] hover:bg-[var(--bg-tertiary)]'}`}
-                                title="Auto Scroll"
+                                title={t('logs.autoScroll', { defaultValue: 'Auto Scroll' })}
                             >
-                                <IconArrowDown size={20} />
+                                <IconArrowDown size={20} aria-hidden="true" />
                             </button>
                             <button
+                                type="button"
+                                aria-label={t('common.refresh', { defaultValue: 'Refresh' })}
                                 onClick={fetchLogs}
                                 className="p-2 border-2 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] transition-colors"
                                 title={t('common.refresh', { defaultValue: 'Refresh' })}
                             >
-                                <IconRefresh size={20} />
+                                <IconRefresh size={20} aria-hidden="true" />
                             </button>
                             <button
                                 onClick={onBack}
@@ -190,12 +195,12 @@ export default function TaskLogsModal({ taskId, taskName, onBack }: TaskLogsModa
                     {/* Logs Content - Virtual List */}
                     <div className="flex-1 min-h-0 p-0 font-mono text-xs bg-[var(--bg-primary)] overflow-hidden relative">
                         {loading ? (
-                            <div className="flex items-center justify-center h-full text-[var(--text-secondary)]">
-                                Loading...
+                            <div role="status" className="flex items-center justify-center h-full text-[var(--text-secondary)]">
+                                {t('common.loading', { defaultValue: 'Loading...' })}
                             </div>
                         ) : logs.length === 0 ? (
                             <div className="flex items-center justify-center h-full text-[var(--text-secondary)]">
-                                No logs found.
+                                {t('logs.empty', { defaultValue: 'No logs found.' })}
                             </div>
                         ) : (
                             <Virtuoso

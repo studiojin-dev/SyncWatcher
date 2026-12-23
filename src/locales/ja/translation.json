@@ -10,7 +10,7 @@
       "cmdQuitFullQuitOption": "完全終了",
       "cmdQuitCancelOption": "キャンセル",
       "cmdQuitPrompt": "アプリを終了しますか？ 10 秒間応答がない場合は自動終了します。",
-      "autoUnmountConfirmNotification": "[{{taskName}}] No files were copied. Confirmation is required before unmount.",
+      "autoUnmountConfirmNotification": "[{{taskName}}] コピーされたファイルはありません。アンマウント前に確認が必要です。",
       "backgroundNotification": "SyncWatcher はバックグラウンドで実行中です。",
       "backgroundIntroMessage": "SyncWatcher はウィンドウを閉じてもバックグラウンドで実行できます。設定 > 動作 で終了動作を変更できます。",
       "firstRunIntroTitle": "バックグラウンド起動の設定",
@@ -44,10 +44,14 @@
       "bytesPerSecond": "バイト/秒",
       "analyzing": "分析中...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - ネットワーク接続"
+      "networkCapacityUnavailable": "N/A - ネットワーク接続",
+      "usageLabel": "{{name}} の使用容量"
     },
     "logs": {
-      "title": "タスクログ"
+      "title": "タスクログ",
+      "lineCount": "{{count}} 行",
+      "autoScroll": "自動スクロール",
+      "empty": "ログがありません。"
     },
     "syncTasks": {
       "title": "同期タスク",
@@ -82,10 +86,10 @@
       "confirmDryRun": "今すぐ Dry Run を開始しますか？",
       "confirmWatchDisable": "このタスクの Watch Mode を無効にしますか？",
       "autoUnmountConfirmTitle": "自動アンマウント確認",
-      "autoUnmountConfirmMessage": "No files were copied in this watch sync for '{{taskName}}'. Unmount this volume now?",
-      "autoUnmountConfirmDetail": "Copied: {{files}} file(s) / {{bytes}}",
-      "autoUnmountConfirmKeepMounted": "Keep Mounted",
-      "autoUnmountConfirmUnmount": "Unmount Now",
+      "autoUnmountConfirmMessage": "'{{taskName}}' の今回の監視同期ではファイルがコピーされませんでした。このボリュームを今すぐアンマウントしますか？",
+      "autoUnmountConfirmDetail": "コピー済み: {{files}} 件 / {{bytes}}",
+      "autoUnmountConfirmKeepMounted": "マウントを維持",
+      "autoUnmountConfirmUnmount": "今すぐアンマウント",
       "save": "保存",
       "cancel": "キャンセル",
       "startSync": "同期開始",
@@ -121,21 +125,25 @@
         "sourceSourceOverlap": "1つのタスクのソース同士は重複できません。",
         "targetIsSubdirOfSource": "ターゲットをソース配下に設定できません。",
         "duplicateTarget": "ターゲットが他のタスクのターゲットと競合しています。",
-        "targetSubdirConflict": "ターゲットを他タスクのターゲットの親/子に設定できません。", "watchCycle": "監視タスクは循環できません。", "invalidInput": "タスクの入力が無効です。"
+        "targetSubdirConflict": "ターゲットを他タスクのターゲットの親/子に設定できません。", "watchCycle": "監視タスクは循環できません。", "invalidInput": "タスクの入力が無効です。",
+        "directoryPickerFailed": "フォルダー選択ダイアログを開けませんでした",
+        "pathRequired": "パスは必須です。",
+        "folderAccessRequired": "「参照」でフォルダーを選び直してアクセスを許可してください。"
       },
       "validationModal": { "title": "同期タスクの検証", "affectedTasks": "影響するタスク", "source": "ソース", "target": "ターゲット", "close": "閉じる", "ruleDescriptions": { "sourceTargetOverlap": "ソースとターゲットは重複できません。", "sourceSourceOverlap": "1つのタスクのソース同士が同じパスや親子関係のパスだと、ファイルが二重にコピーされるため許可されません。", "duplicateTarget": "各タスクには固有のターゲットが必要です。", "targetSubdirConflict": "タスクのターゲット同士を内包できません。", "watchCycle": "監視タスクは循環できません。", "invalidInput": "無効な入力を修正してください。" } },
       "warnings": {
         "targetInWatchedSource": "循環しない watch チェーンは許可されますが、重複する書き込みが正常完了するまで downstream watch sync は待機します。"
       },
-      "autoUnmountPendingStatus": "Unmount confirmation pending",
-      "autoUnmountCancelledStatus": "Unmount cancelled (kept mounted)",
-      "autoUnmountConfirmedStatus": "Unmount confirmed",
-      "autoUnmountSuppressedStatus": "Auto unmount is disabled for this session (kept mounted)",
-      "autoUnmountFailedStatus": "Unmount failed",
-      "dryRunSyncRequiresRerun": "Dry Run result is stale or unavailable. Run Dry Run again before syncing.",
+      "autoUnmountPendingStatus": "アンマウント確認待ち",
+      "autoUnmountCancelledStatus": "アンマウントをキャンセル（マウント維持）",
+      "autoUnmountConfirmedStatus": "アンマウントを確認済み",
+      "autoUnmountSuppressedStatus": "このセッションでは自動アンマウントが無効です（マウント維持）",
+      "autoUnmountFailedStatus": "アンマウントに失敗",
+      "dryRunSyncRequiresRerun": "ドライランの結果が古いか利用できません。同期の前にドライランを再実行してください。",
       "saveRule": "保存ルール",
       "saveRuleMirror": "ソースのフォルダー構造をそのまま (既定)",
-      "saveRuleHint": "このテンプレートに従ってファイルをフォルダー分けし、名前を変えて保存します。テンプレートは設定で編集できます。"
+      "saveRuleHint": "このテンプレートに従ってファイルをフォルダー分けし、名前を変えて保存します。テンプレートは設定で編集できます。",
+      "watchModeOptions": "監視モードのオプション"
     },
     "recurringSchedules": {
       "title": "定期実行",
@@ -280,7 +288,8 @@
       "scanning": "スキャン中...",
       "savedAs": "保存先: {{path}}",
       "previouslyCopied": "このタスクでコピー済みの {{count}} 件をスキップ",
-      "previouslyCopiedTruncated": "最初の {{shown}} 件のみ表示しています。"
+      "previouslyCopiedTruncated": "最初の {{shown}} 件のみ表示しています。",
+      "progressLabel": "ドライランの進行状況"
     },
     "orphan": {
       "title": "孤立ファイル",
@@ -298,32 +307,41 @@
     },
     "conflict": {
       "windowTitle": "競合の確認",
-      "queueTitle": "Needs Review",
-      "queueEmpty": "No pending conflict sessions.",
-      "queueCount": "{{count}} session(s)",
-      "queuePersistenceNote": "Sessions are in-memory only and reset when the app restarts.",
-      "queueNoItems": "No conflict sessions to review.",
-      "openReview": "Open Review Window",
-      "detectedAfterSync": "Sync completed. {{count}} item(s) need review because target is newer.",
-      "openNowPrompt": "Open the review window now?",
-      "autoUnmountSkipped": "Auto unmount skipped because conflict review is pending.",
-      "partialFailure": "{{count}} item(s) failed to process.",
-      "actionComplete": "Processed {{count}} item(s).",
-      "closeWithPendingConfirm": "Some items are still pending. Close and mark remaining items as skipped for this run?",
-      "noSessionSelected": "No conflict session selected.",
-      "previewTitle": "Source / Target Preview (Diff)",
-      "previewEmpty": "Select a file from the list below.",
-      "previewUnsupported": "Inline preview is unavailable for this file type. Open with OS preview.",
+      "queueTitle": "確認が必要",
+      "queueEmpty": "保留中の競合セッションはありません。",
+      "queueCount": "{{count}} セッション",
+      "queuePersistenceNote": "セッションはメモリ上のみで、アプリ再起動時にリセットされます。",
+      "queueNoItems": "確認する競合セッションはありません。",
+      "openReview": "確認ウィンドウを開く",
+      "detectedAfterSync": "同期が完了しました。転送先の方が新しいため、{{count}} 件の確認が必要です。",
+      "openNowPrompt": "今すぐ確認ウィンドウを開きますか？",
+      "autoUnmountSkipped": "競合の確認が残っているため、自動アンマウントをスキップしました。",
+      "partialFailure": "{{count}} 件の処理に失敗しました。",
+      "actionComplete": "{{count}} 件を処理しました。",
+      "closeWithPendingConfirm": "未処理の項目があります。閉じて、残りを今回の実行ではスキップ扱いにしますか？",
+      "noSessionSelected": "競合セッションが選択されていません。",
+      "previewTitle": "転送元 / 転送先プレビュー (Diff)",
+      "previewEmpty": "下の一覧からファイルを選択してください。",
+      "previewUnsupported": "このファイル形式はアプリ内プレビューに対応していません。OS のプレビューで開いてください。",
       "previewLoadFailed": "プレビューを読み込めませんでした。", "previewOpenHint": "システムビューアーでファイルを開いてください。",
-      "listTitle": "Needs Review File List",
-      "listEmpty": "No items to display.",
-      "confirmForceCopy": "Force copy cannot be undone. Continue?",
-      "forceCopy": "Force Copy",
-      "confirmSafeCopy": "Rename target then copy source. Continue?",
-      "safeCopy": "Rename then Copy (Safer)",
-      "confirmSkip": "Skip for this run. This conflict can happen again next sync. Continue?",
-      "skip": "Do Nothing",
-      "safeCopyHint": "Renaming target before copy is safer because it preserves the current target file."
+      "listTitle": "確認が必要なファイル一覧",
+      "listEmpty": "表示する項目はありません。",
+      "confirmForceCopy": "強制コピーは元に戻せません。続行しますか？",
+      "forceCopy": "強制コピー",
+      "confirmSafeCopy": "転送先の名前を変更してから転送元をコピーします。続行しますか？",
+      "safeCopy": "名前変更後にコピー（より安全）",
+      "confirmSkip": "今回の実行ではスキップします。次回の同期で再び競合する可能性があります。続行しますか？",
+      "skip": "何もしない",
+      "safeCopyHint": "コピー前に転送先の名前を変更すると、現在の転送先ファイルが残るためより安全です。",
+      "openSource": "転送元を開く",
+      "openTarget": "転送先を開く",
+      "selectionSummary": "保留 {{pending}} · 選択 {{selected}}",
+      "sessionPending": "保留 {{pending}}/{{total}}",
+      "selectItem": "{{path}} を選択",
+      "fieldSize": "サイズ",
+      "fieldModified": "更新日時",
+      "fieldCreated": "作成日時",
+      "fieldNote": "メモ"
     },
     "activityLog": {
       "title": "アクティビティログ",
@@ -391,6 +409,11 @@
         "tasks": "同期タスク",
         "exclusionSets": "除外セット",
         "runtime": "ランタイム適用"
+      },
+      "status": {
+        "done": "完了",
+        "loading": "読み込み中",
+        "pending": "待機中"
       }
     },
     "sync": {
@@ -425,7 +448,8 @@
       "fileFailed": "失敗",
       "fileCopiedNew": "コピー済み（新規）",
       "fileCopiedModified": "コピー済み（更新）",
-      "noEntries": "記録されたコピー済みファイルはありません。"
+      "noEntries": "記録されたコピー済みファイルはありません。",
+      "progressLabel": "同期の進行状況"
     },
     "help": {
       "title": "ヘルプとドキュメント",
@@ -477,7 +501,7 @@
         "conflictOrphan": {
           "title": "競合 / クリーンアップ手順",
           "description": "新しい target ファイルと target 専用ファイルを安全に処理するフローです。",
-          "targetNewerActions": "Conflict Review では、Force Copy / Rename then Copy（推奨）/ Do Nothing の3つを選択できます。",
+          "targetNewerActions": "競合の確認では、強制コピー / 名前変更後にコピー（より安全）/ 何もしない の3つを選択できます。",
           "memorySession": "競合セッションはメモリ上のみで、アプリ再起動時にリセットされます。",
           "autoUnmountSkip": "未解決の競合がある場合、auto unmount はスキップされます。",
           "orphanWorkflow": "target 専用ファイルの整理は Orphan スキャン -> 選択 -> 削除確認で行い、削除は元に戻せません。"
@@ -491,7 +515,7 @@
           "autoCopyOnInsert": "SDカードなどのリムーバブルディスクを挿入すると、自動でコピーを実行します。設定でコピー完了後の自動アンマウントを有効にできます。"
         },
         "mcpControl": {
-          "title": "MCP Control",
+          "title": "MCP 制御",
           "description": "ローカル MCP クライアントが実行中のアプリを安全に制御する方法です。",
           "runningAppOnly": "SyncWatcher の MCP は、実行中アプリへ接続する軽量な stdio リレーとして公開されます。リレー自体が同期ロジックを直接実行することはありません。",
           "enableFirst": "まず Settings -> Enable MCP Control を有効にしてください。MCP は初期状態で無効であり、アプリを自動起動することはありません。",
@@ -584,7 +608,11 @@
       "loading": "読み込み中...",
       "error": "エラー",
       "success": "成功",
-      "warning": "警告"
+      "warning": "警告",
+      "on": "オン",
+      "off": "オフ",
+      "notifications": "通知",
+      "dismissNotification": "通知を閉じる"
     },
     "yamlEditor": {
       "title": "YAMLファイル編集",
@@ -607,7 +635,8 @@
       "fileNotFound": "ファイルが見つかりません",
       "networkError": "ネットワークエラー",
       "watchStartFailed": "監視の開始に失敗しました",
-      "watchStopFailed": "監視の停止に失敗しました"
+      "watchStopFailed": "監視の停止に失敗しました",
+      "runtimeStateReadFailed": "ランタイム状態を読み取れませんでした"
     },
     "update": {
       "title": "アップデート",
@@ -689,7 +718,10 @@
         "transportSerial": "カードリーダー（USB）のシリアルが一致",
         "cameraBodySerial": "カメラ本体のシリアルが一致: {{value}}",
         "cameraFolderStructure": "カメラのフォルダー構成が一致（PRIVATE/DCIM）"
-      }
+      },
+      "noneAvailable": "現在、提案できる UUID の更新はありません。",
+      "taskNotFound": "同期タスクが見つかりません。",
+      "updated": "UUID ソースを更新しました: {{taskName}}"
     },
     "saveRules": {
       "title": "保存ルールテンプレート",
@@ -758,6 +790,25 @@
         "metadata": "メタデータ",
         "other": "その他"
       }
+    },
+    "exclusionSets": {
+      "title": "除外セット",
+      "namePlaceholder": "セット名",
+      "newNamePlaceholder": "新しいセット名",
+      "nameLabel": "セット名",
+      "patternsLabel": "パターン（1 行に 1 つ）",
+      "syntaxTitle": "パターン構文:",
+      "syntaxWildcard": "ワイルドカードには * を使います（例: *.txt）",
+      "syntaxNested": "ネストしたディレクトリには ** を使います（例: node_modules/**）",
+      "syntaxOnePerLine": "1 行に 1 パターン",
+      "syntaxLimits": "最大 300 パターン、各 255 文字まで",
+      "addSet": "除外セットを追加"
+    },
+    "errorBoundary": {
+      "title": "問題が発生しました",
+      "unexpected": "予期しないエラーが発生しました",
+      "details": "エラーの詳細",
+      "retry": "再試行"
     }
   }
 }

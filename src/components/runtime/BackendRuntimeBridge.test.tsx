@@ -178,7 +178,7 @@ describe('BackendRuntimeBridge', () => {
 
     expect(onStateChange).toHaveBeenCalledWith('error');
 
-    expect(showToastMock).toHaveBeenCalledWith('Failed to read runtime state', 'error');
+    expect(showToastMock).toHaveBeenCalledWith('errors.runtimeStateReadFailed', 'error');
     consoleErrorSpy.mockRestore();
 
   });
@@ -377,7 +377,7 @@ describe('BackendRuntimeBridge', () => {
     });
 
     expect(onStateChange).not.toHaveBeenCalledWith('error');
-    expect(showToastMock).not.toHaveBeenCalledWith('Failed to read runtime state', 'error');
+    expect(showToastMock).not.toHaveBeenCalledWith('errors.runtimeStateReadFailed', 'error');
     expect(storeState.setLastLog).not.toHaveBeenCalledWith('__runtime__', expect.anything());
     expect(consoleErrorSpy).not.toHaveBeenCalledWith(
       'Runtime state sync command failed',

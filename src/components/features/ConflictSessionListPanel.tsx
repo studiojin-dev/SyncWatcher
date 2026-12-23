@@ -74,8 +74,12 @@ export default function ConflictSessionListPanel({
                   {session.sourceRoot} → {session.targetRoot}
                 </div>
                 <div className="text-[10px] font-mono text-[var(--text-secondary)]">
-                  {formatDate(session.createdAtUnixMs)} · pending {session.pendingCount}/
-                  {session.totalCount}
+                  {formatDate(session.createdAtUnixMs)} ·{' '}
+                  {t('conflict.sessionPending', {
+                    pending: session.pendingCount,
+                    total: session.totalCount,
+                    defaultValue: 'pending {{pending}}/{{total}}',
+                  })}
                 </div>
               </div>
               <button

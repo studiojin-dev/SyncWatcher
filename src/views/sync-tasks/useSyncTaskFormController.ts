@@ -458,7 +458,12 @@ export function useSyncTaskFormController({
         }
       } catch (error) {
         console.error('Failed to open directory picker:', error);
-        showToast('Failed to open directory picker', 'error');
+        showToast(
+          t('syncTasks.errors.directoryPickerFailed', {
+            defaultValue: 'Failed to open directory picker',
+          }),
+          'error',
+        );
       }
     },
     [showToast],
@@ -511,7 +516,12 @@ export function useSyncTaskFormController({
       setSourceSubPath(resolvedSubPath);
     } catch (error) {
       console.error('Failed to open sub path picker:', error);
-      showToast('Failed to open directory picker', 'error');
+      showToast(
+          t('syncTasks.errors.directoryPickerFailed', {
+            defaultValue: 'Failed to open directory picker',
+          }),
+          'error',
+        );
     }
   }, [
     selectedUuidOption,
@@ -617,7 +627,12 @@ export function useSyncTaskFormController({
         }
       } catch (error) {
         console.error('Failed to open directory picker:', error);
-        showToast('Failed to open directory picker', 'error');
+        showToast(
+          t('syncTasks.errors.directoryPickerFailed', {
+            defaultValue: 'Failed to open directory picker',
+          }),
+          'error',
+        );
       }
     },
     [showToast, updateExtraSource],
@@ -669,7 +684,12 @@ export function useSyncTaskFormController({
         updateExtraSource(key, { sourceSubPath: resolvedSubPath });
       } catch (error) {
         console.error('Failed to open sub path picker:', error);
-        showToast('Failed to open directory picker', 'error');
+        showToast(
+          t('syncTasks.errors.directoryPickerFailed', {
+            defaultValue: 'Failed to open directory picker',
+          }),
+          'error',
+        );
       }
     },
     [extraSources, mountedUuidSourceOptions, showToast, t, updateExtraSource],

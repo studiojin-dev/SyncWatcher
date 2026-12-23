@@ -10,7 +10,7 @@
       "cmdQuitFullQuitOption": "Salir de la app",
       "cmdQuitCancelOption": "Cancelar",
       "cmdQuitPrompt": "¿Deseas cerrar la aplicación? Si no respondes en 10 segundos, se cerrará automáticamente.",
-      "autoUnmountConfirmNotification": "[{{taskName}}] No files were copied. Confirmation is required before unmount.",
+      "autoUnmountConfirmNotification": "[{{taskName}}] No se copió ningún archivo. Se requiere confirmación antes de desmontar.",
       "backgroundNotification": "SyncWatcher se está ejecutando en segundo plano.",
       "backgroundIntroMessage": "SyncWatcher puede seguir ejecutándose en segundo plano al cerrar la ventana. Puedes cambiarlo en Configuración > Comportamiento.",
       "firstRunIntroTitle": "Configurar inicio en segundo plano",
@@ -44,10 +44,14 @@
       "bytesPerSecond": "bytes/s",
       "analyzing": "Analizando...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - Conexión de red"
+      "networkCapacityUnavailable": "N/A - Conexión de red",
+      "usageLabel": "Almacenamiento usado de {{name}}"
     },
     "logs": {
-      "title": "Registros de Tarea"
+      "title": "Registros de Tarea",
+      "lineCount": "{{count}} líneas",
+      "autoScroll": "Desplazamiento automático",
+      "empty": "No se encontraron registros."
     },
     "syncTasks": {
       "title": "Tareas de Sincronización",
@@ -82,10 +86,10 @@
       "confirmDryRun": "¿Iniciar Dry Run ahora?",
       "confirmWatchDisable": "¿Desactivar Watch Mode para esta tarea?",
       "autoUnmountConfirmTitle": "Confirmación de Auto Unmount",
-      "autoUnmountConfirmMessage": "No files were copied in this watch sync for '{{taskName}}'. Unmount this volume now?",
-      "autoUnmountConfirmDetail": "Copied: {{files}} file(s) / {{bytes}}",
-      "autoUnmountConfirmKeepMounted": "Keep Mounted",
-      "autoUnmountConfirmUnmount": "Unmount Now",
+      "autoUnmountConfirmMessage": "No se copió ningún archivo en esta sincronización en vigilancia de '{{taskName}}'. ¿Desmontar este volumen ahora?",
+      "autoUnmountConfirmDetail": "Copiado: {{files}} archivo(s) / {{bytes}}",
+      "autoUnmountConfirmKeepMounted": "Mantener montado",
+      "autoUnmountConfirmUnmount": "Desmontar ahora",
       "save": "Guardar",
       "cancel": "Cancelar",
       "startSync": "Iniciar Sincronización",
@@ -122,21 +126,25 @@
         "sourceSourceOverlap": "Los orígenes de una tarea no pueden superponerse.",
         "targetIsSubdirOfSource": "El destino no puede estar dentro del origen.",
         "duplicateTarget": "El destino entra en conflicto con otro destino de tarea.",
-        "targetSubdirConflict": "El destino no puede ser padre/hijo de otro destino de tarea.", "watchCycle": "Las tareas vigiladas no pueden formar un ciclo.", "invalidInput": "La tarea contiene datos no válidos."
+        "targetSubdirConflict": "El destino no puede ser padre/hijo de otro destino de tarea.", "watchCycle": "Las tareas vigiladas no pueden formar un ciclo.", "invalidInput": "La tarea contiene datos no válidos.",
+        "directoryPickerFailed": "No se pudo abrir el selector de carpetas",
+        "pathRequired": "La ruta es obligatoria.",
+        "folderAccessRequired": "Vuelva a seleccionar la carpeta con Examinar para conceder acceso."
       },
       "validationModal": { "title": "Validación de tarea", "affectedTasks": "Tareas afectadas", "source": "Origen", "target": "Destino", "close": "Cerrar", "ruleDescriptions": { "sourceTargetOverlap": "Origen y destino no pueden superponerse.", "sourceSourceOverlap": "Los orígenes de una tarea no pueden ser la misma ruta ni rutas padre/hija; de lo contrario, los archivos se copiarían dos veces.", "duplicateTarget": "Cada tarea debe usar un destino único.", "targetSubdirConflict": "Los destinos no pueden contenerse entre sí.", "watchCycle": "Las tareas vigiladas no pueden formar un ciclo.", "invalidInput": "Corrija los datos no válidos." } },
       "warnings": {
         "targetInWatchedSource": "Se permiten las cadenas watch acíclicas, pero el downstream watch sync espera a que las escrituras superpuestas terminen correctamente."
       },
-      "autoUnmountPendingStatus": "Unmount confirmation pending",
-      "autoUnmountCancelledStatus": "Unmount cancelled (kept mounted)",
-      "autoUnmountConfirmedStatus": "Unmount confirmed",
-      "autoUnmountSuppressedStatus": "Auto unmount is disabled for this session (kept mounted)",
-      "autoUnmountFailedStatus": "Unmount failed",
-      "dryRunSyncRequiresRerun": "Dry Run result is stale or unavailable. Run Dry Run again before syncing.",
+      "autoUnmountPendingStatus": "Confirmación de desmontaje pendiente",
+      "autoUnmountCancelledStatus": "Desmontaje cancelado (se mantiene montado)",
+      "autoUnmountConfirmedStatus": "Desmontaje confirmado",
+      "autoUnmountSuppressedStatus": "El desmontaje automático está desactivado en esta sesión (se mantiene montado)",
+      "autoUnmountFailedStatus": "Error al desmontar",
+      "dryRunSyncRequiresRerun": "El resultado del simulacro está obsoleto o no disponible. Vuelva a ejecutar el simulacro antes de sincronizar.",
       "saveRule": "Regla de guardado",
       "saveRuleMirror": "Conservar la estructura de carpetas del origen (predeterminado)",
-      "saveRuleHint": "Los archivos se ordenan en carpetas y se renombran según esta plantilla. Edita las plantillas en Ajustes."
+      "saveRuleHint": "Los archivos se ordenan en carpetas y se renombran según esta plantilla. Edita las plantillas en Ajustes.",
+      "watchModeOptions": "Opciones del modo vigilancia"
     },
     "recurringSchedules": {
       "title": "Ejecuciones Programadas",
@@ -281,7 +289,8 @@
       "scanning": "Escaneando...",
       "savedAs": "Guardado como {{path}}",
       "previouslyCopied": "Se omitieron {{count}} archivos ya copiados por esta tarea",
-      "previouslyCopiedTruncated": "Se muestran los primeros {{shown}} archivos."
+      "previouslyCopiedTruncated": "Se muestran los primeros {{shown}} archivos.",
+      "progressLabel": "Progreso del simulacro"
     },
     "orphan": {
       "title": "Archivos huérfanos",
@@ -299,32 +308,41 @@
     },
     "conflict": {
       "windowTitle": "Revisión de conflictos",
-      "queueTitle": "Needs Review",
-      "queueEmpty": "No pending conflict sessions.",
-      "queueCount": "{{count}} session(s)",
-      "queuePersistenceNote": "Sessions are in-memory only and reset when the app restarts.",
-      "queueNoItems": "No conflict sessions to review.",
-      "openReview": "Open Review Window",
-      "detectedAfterSync": "Sync completed. {{count}} item(s) need review because target is newer.",
-      "openNowPrompt": "Open the review window now?",
-      "autoUnmountSkipped": "Auto unmount skipped because conflict review is pending.",
-      "partialFailure": "{{count}} item(s) failed to process.",
-      "actionComplete": "Processed {{count}} item(s).",
-      "closeWithPendingConfirm": "Some items are still pending. Close and mark remaining items as skipped for this run?",
-      "noSessionSelected": "No conflict session selected.",
-      "previewTitle": "Source / Target Preview (Diff)",
-      "previewEmpty": "Select a file from the list below.",
-      "previewUnsupported": "Inline preview is unavailable for this file type. Open with OS preview.",
+      "queueTitle": "Requiere revisión",
+      "queueEmpty": "No hay sesiones de conflicto pendientes.",
+      "queueCount": "{{count}} sesión(es)",
+      "queuePersistenceNote": "Las sesiones solo existen en memoria y se reinician al reiniciar la app.",
+      "queueNoItems": "No hay sesiones de conflicto para revisar.",
+      "openReview": "Abrir ventana de revisión",
+      "detectedAfterSync": "Sincronización completada. {{count}} elemento(s) requieren revisión porque el destino es más reciente.",
+      "openNowPrompt": "¿Abrir la ventana de revisión ahora?",
+      "autoUnmountSkipped": "Se omitió el desmontaje automático porque hay una revisión de conflictos pendiente.",
+      "partialFailure": "No se pudieron procesar {{count}} elemento(s).",
+      "actionComplete": "Se procesaron {{count}} elemento(s).",
+      "closeWithPendingConfirm": "Aún hay elementos pendientes. ¿Cerrar y marcar los restantes como omitidos en esta ejecución?",
+      "noSessionSelected": "No hay ninguna sesión de conflicto seleccionada.",
+      "previewTitle": "Vista previa de origen / destino (Diff)",
+      "previewEmpty": "Seleccione un archivo de la lista de abajo.",
+      "previewUnsupported": "La vista previa integrada no está disponible para este tipo de archivo. Ábralo con la vista previa del sistema.",
       "previewLoadFailed": "No se pudo cargar la vista previa.", "previewOpenHint": "Abra el archivo con el visor del sistema.",
-      "listTitle": "Needs Review File List",
-      "listEmpty": "No items to display.",
-      "confirmForceCopy": "Force copy cannot be undone. Continue?",
-      "forceCopy": "Force Copy",
-      "confirmSafeCopy": "Rename target then copy source. Continue?",
-      "safeCopy": "Rename then Copy (Safer)",
-      "confirmSkip": "Skip for this run. This conflict can happen again next sync. Continue?",
-      "skip": "Do Nothing",
-      "safeCopyHint": "Renaming target before copy is safer because it preserves the current target file."
+      "listTitle": "Lista de archivos que requieren revisión",
+      "listEmpty": "No hay elementos para mostrar.",
+      "confirmForceCopy": "La copia forzada no se puede deshacer. ¿Continuar?",
+      "forceCopy": "Copia forzada",
+      "confirmSafeCopy": "Se renombrará el destino y luego se copiará el origen. ¿Continuar?",
+      "safeCopy": "Renombrar y copiar (más seguro)",
+      "confirmSkip": "Se omitirá en esta ejecución. Este conflicto puede repetirse en la próxima sincronización. ¿Continuar?",
+      "skip": "No hacer nada",
+      "safeCopyHint": "Renombrar el destino antes de copiar es más seguro porque conserva el archivo de destino actual.",
+      "openSource": "Abrir origen",
+      "openTarget": "Abrir destino",
+      "selectionSummary": "pendientes {{pending}} · seleccionados {{selected}}",
+      "sessionPending": "pendientes {{pending}}/{{total}}",
+      "selectItem": "Seleccionar {{path}}",
+      "fieldSize": "tamaño",
+      "fieldModified": "modificado",
+      "fieldCreated": "creado",
+      "fieldNote": "nota"
     },
     "activityLog": {
       "title": "Registro de Actividad",
@@ -392,6 +410,11 @@
         "tasks": "Tareas de Sincronización",
         "exclusionSets": "Conjuntos de Exclusión",
         "runtime": "Aplicación de Runtime"
+      },
+      "status": {
+        "done": "Listo",
+        "loading": "Cargando",
+        "pending": "Pendiente"
       }
     },
     "sync": {
@@ -426,7 +449,8 @@
       "fileFailed": "Fallido",
       "fileCopiedNew": "Copiado (nuevo)",
       "fileCopiedModified": "Copiado (modificado)",
-      "noEntries": "No hay archivos copiados registrados."
+      "noEntries": "No hay archivos copiados registrados.",
+      "progressLabel": "Progreso de sincronización"
     },
     "help": {
       "title": "Ayuda y Documentación",
@@ -478,7 +502,7 @@
         "conflictOrphan": {
           "title": "Flujo de Conflicto / Limpieza",
           "description": "Cómo se manejan de forma segura los archivos más nuevos en destino y los archivos solo en destino.",
-          "targetNewerActions": "Conflict Review ofrece tres acciones explícitas: Force Copy, Rename then Copy (más seguro) y Do Nothing.",
+          "targetNewerActions": "La revisión de conflictos ofrece tres acciones explícitas: Copia forzada, Renombrar y copiar (más seguro) y No hacer nada.",
           "memorySession": "Las sesiones de conflicto viven en memoria y se reinician al reiniciar la app.",
           "autoUnmountSkip": "Si hay conflictos pendientes, se omite el auto unmount hasta terminar la revisión.",
           "orphanWorkflow": "La limpieza de archivos solo en destino usa Orphan scan -> seleccionar -> confirmar borrado. El borrado es irreversible."
@@ -492,7 +516,7 @@
           "autoCopyOnInsert": "Cuando se inserta un disco extraíble como una tarjeta SD, la copia se ejecuta automáticamente. Puede configurar el desmontaje automático al finalizar la copia."
         },
         "mcpControl": {
-          "title": "MCP Control",
+          "title": "Control MCP",
           "description": "Cómo los clientes MCP locales pueden controlar de forma segura la app en ejecución.",
           "runningAppOnly": "SyncWatcher expone MCP como un relay stdio ligero hacia la app en ejecución. El relay no ejecuta directamente la lógica de sincronización.",
           "enableFirst": "Primero activa Ajustes -> Habilitar control MCP. MCP está desactivado por defecto y nunca inicia la app automáticamente.",
@@ -585,7 +609,11 @@
       "loading": "Cargando...",
       "error": "Error",
       "success": "Éxito",
-      "warning": "Advertencia"
+      "warning": "Advertencia",
+      "on": "Activado",
+      "off": "Desactivado",
+      "notifications": "Notificaciones",
+      "dismissNotification": "Cerrar notificación"
     },
     "yamlEditor": {
       "title": "Editar Archivo YAML",
@@ -608,7 +636,8 @@
       "fileNotFound": "Archivo No Encontrado",
       "networkError": "Error de Red",
       "watchStartFailed": "Error al iniciar vigilancia",
-      "watchStopFailed": "Error al detener vigilancia"
+      "watchStopFailed": "Error al detener vigilancia",
+      "runtimeStateReadFailed": "No se pudo leer el estado de ejecución"
     },
     "update": {
       "title": "Actualización",
@@ -690,7 +719,10 @@
         "transportSerial": "Coincide el número de serie del lector de tarjetas (USB)",
         "cameraBodySerial": "Coincide el número de serie de la cámara: {{value}}",
         "cameraFolderStructure": "Coincide la estructura de carpetas de la cámara (PRIVATE/DCIM)"
-      }
+      },
+      "noneAvailable": "No hay ninguna actualización de UUID que sugerir en este momento.",
+      "taskNotFound": "No se encontró la tarea de sincronización.",
+      "updated": "Origen UUID actualizado: {{taskName}}"
     },
     "saveRules": {
       "title": "Plantillas de reglas de guardado",
@@ -759,6 +791,25 @@
         "metadata": "Metadatos",
         "other": "Otros"
       }
+    },
+    "exclusionSets": {
+      "title": "Conjuntos de exclusión",
+      "namePlaceholder": "Nombre del conjunto",
+      "newNamePlaceholder": "Nombre del nuevo conjunto",
+      "nameLabel": "Nombre del conjunto",
+      "patternsLabel": "Patrones, uno por línea",
+      "syntaxTitle": "Sintaxis de patrones:",
+      "syntaxWildcard": "Use * como comodín (p. ej., *.txt)",
+      "syntaxNested": "Use ** para directorios anidados (p. ej., node_modules/**)",
+      "syntaxOnePerLine": "Un patrón por línea",
+      "syntaxLimits": "Máximo 300 patrones, 255 caracteres cada uno",
+      "addSet": "Añadir conjunto de exclusión"
+    },
+    "errorBoundary": {
+      "title": "Algo salió mal",
+      "unexpected": "Se produjo un error inesperado",
+      "details": "Detalles del error",
+      "retry": "Reintentar"
     }
   }
 }

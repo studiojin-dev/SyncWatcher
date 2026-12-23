@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, createContext, useContext, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import { IconCheck, IconX, IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -61,8 +62,13 @@ interface ToastContainerProps {
 }
 
 function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
+    const { t } = useTranslation();
+
+    // 컨테이너는 항상 렌더링되어 있어야 새 토스트가 라이브 리전 변경으로 읽힌다.
     return (
         <div
+            role="region"
+            aria-label={t('common.notifications', { defaultValue: 'Notifications' })}
             style={{
                 position: 'fixed',
                 bottom: 'var(--space-6)',
@@ -89,6 +95,9 @@ interface ToastItemProps {
 }
 
 function ToastItem({ toast, onRemove }: ToastItemProps) {
+    const { t } = useTranslation();
+    const isUrgent = toast.type === 'error' || toast.type === 'warning';
+
     useEffect(() => {
         const timer = setTimeout(() => {
             onRemove(toast.id);
@@ -142,6 +151,10 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
 
     return (
         <motion.div
+            role={isUrgent ? 'alert' : 'status'}
+            aria-live={isUrgent ? 'assertive' : 'polite'}
+            aria-atomic="true"
+            data-toast-type={toast.type}
             initial={{ opacity: 0, x: 50, scale: 0.9 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: 50, scale: 0.9 }}
@@ -159,10 +172,12 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
                 maxWidth: '320px',
             }}
         >
-            <span style={{ color: styles.iconColor }}>{getIcon()}</span>
+            <span aria-hidden="true" style={{ color: styles.iconColor }}>{getIcon()}</span>
             <span className="text-sm">{toast.message}</span>
             <button
+                type="button"
                 onClick={() => onRemove(toast.id)}
+                aria-label={t('common.dismissNotification', { defaultValue: 'Dismiss notification' })}
                 className="btn-ghost"
                 style={{
                     padding: 'var(--space-1)',
@@ -171,7 +186,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
                     background: 'transparent',
                 }}
             >
-                <IconX size={14} />
+                <IconX size={14} aria-hidden="true" />
             </button>
         </motion.div>
     );

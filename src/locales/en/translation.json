@@ -44,10 +44,14 @@
       "bytesPerSecond": "bytes/s",
       "analyzing": "Analyzing...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - Network connection"
+      "networkCapacityUnavailable": "N/A - Network connection",
+      "usageLabel": "{{name}} storage used"
     },
     "logs": {
-      "title": "Task Logs"
+      "title": "Task Logs",
+      "lineCount": "{{count}} Lines",
+      "autoScroll": "Auto Scroll",
+      "empty": "No logs found."
     },
     "syncTasks": {
       "title": "Sync Tasks",
@@ -126,7 +130,10 @@
         "duplicateTarget": "Target conflicts with another task target.",
         "targetSubdirConflict": "Target cannot be parent/child of another task target.",
         "watchCycle": "Watch-enabled tasks cannot form a cycle.",
-        "invalidInput": "The task contains invalid input."
+        "invalidInput": "The task contains invalid input.",
+        "directoryPickerFailed": "Failed to open directory picker",
+        "pathRequired": "Path is required.",
+        "folderAccessRequired": "Select the folder again with Browse to grant access."
       },
       "validationModal": {
         "title": "Sync Task Validation", "affectedTasks": "Affected tasks", "source": "Source", "target": "Target", "close": "Close",
@@ -143,7 +150,8 @@
       "dryRunSyncRequiresRerun": "Dry Run result is stale or unavailable. Run Dry Run again before syncing.",
       "saveRule": "Save rule",
       "saveRuleMirror": "Mirror source folder structure (default)",
-      "saveRuleHint": "Files are sorted into folders and renamed by this template. Edit templates in Settings."
+      "saveRuleHint": "Files are sorted into folders and renamed by this template. Edit templates in Settings.",
+      "watchModeOptions": "Watch Mode Options"
     },
     "recurringSchedules": {
       "title": "Recurring Schedules",
@@ -288,7 +296,8 @@
       "scanning": "Scanning...",
       "savedAs": "Saved as {{path}}",
       "previouslyCopied": "Skipped {{count}} files already copied by this task",
-      "previouslyCopiedTruncated": "Showing the first {{shown}} files."
+      "previouslyCopiedTruncated": "Showing the first {{shown}} files.",
+      "progressLabel": "Dry run progress"
     },
     "orphan": {
       "title": "Orphan Files",
@@ -332,7 +341,16 @@
       "safeCopy": "Rename then Copy (Safer)",
       "confirmSkip": "Skip for this run. This conflict can happen again next sync. Continue?",
       "skip": "Do Nothing",
-      "safeCopyHint": "Renaming target before copy is safer because it preserves the current target file."
+      "safeCopyHint": "Renaming target before copy is safer because it preserves the current target file.",
+      "openSource": "Open source file",
+      "openTarget": "Open target file",
+      "selectionSummary": "pending {{pending}} · selected {{selected}}",
+      "sessionPending": "pending {{pending}}/{{total}}",
+      "selectItem": "Select {{path}}",
+      "fieldSize": "size",
+      "fieldModified": "modified",
+      "fieldCreated": "created",
+      "fieldNote": "note"
     },
     "activityLog": {
       "title": "Activity Log",
@@ -400,6 +418,11 @@
         "tasks": "Sync Tasks",
         "exclusionSets": "Exclusion Sets",
         "runtime": "Runtime Apply"
+      },
+      "status": {
+        "done": "Done",
+        "loading": "Loading",
+        "pending": "Pending"
       }
     },
     "sync": {
@@ -434,7 +457,8 @@
       "fileFailed": "Failed",
       "fileCopiedNew": "Copied (New)",
       "fileCopiedModified": "Copied (Modified)",
-      "noEntries": "No copied files recorded."
+      "noEntries": "No copied files recorded.",
+      "progressLabel": "Sync progress"
     },
     "help": {
       "title": "Help & Documentation",
@@ -593,7 +617,11 @@
       "loading": "Loading...",
       "error": "Error",
       "success": "Success",
-      "warning": "Warning"
+      "warning": "Warning",
+      "on": "On",
+      "off": "Off",
+      "notifications": "Notifications",
+      "dismissNotification": "Dismiss notification"
     },
     "yamlEditor": {
       "title": "Edit YAML File",
@@ -616,7 +644,8 @@
       "fileNotFound": "File Not Found",
       "networkError": "Network Error",
       "watchStartFailed": "Failed to start watch",
-      "watchStopFailed": "Failed to stop watch"
+      "watchStopFailed": "Failed to stop watch",
+      "runtimeStateReadFailed": "Failed to read runtime state"
     },
     "update": {
       "title": "Update",
@@ -698,7 +727,10 @@
         "transportSerial": "Card reader (USB) serial matched",
         "cameraBodySerial": "Camera body serial matched: {{value}}",
         "cameraFolderStructure": "Camera folder structure matched (PRIVATE/DCIM layout)"
-      }
+      },
+      "noneAvailable": "No UUID update can be suggested right now.",
+      "taskNotFound": "SyncTask not found.",
+      "updated": "UUID source updated: {{taskName}}"
     },
     "saveRules": {
       "title": "Save Rule Templates",
@@ -767,6 +799,25 @@
         "metadata": "Metadata",
         "other": "Other"
       }
+    },
+    "exclusionSets": {
+      "title": "Exclusion Sets",
+      "namePlaceholder": "Set Name",
+      "newNamePlaceholder": "New Set Name",
+      "nameLabel": "Set name",
+      "patternsLabel": "Patterns, one per line",
+      "syntaxTitle": "Pattern Syntax:",
+      "syntaxWildcard": "Use * for wildcards (e.g., *.txt)",
+      "syntaxNested": "Use ** for nested directories (e.g., node_modules/**)",
+      "syntaxOnePerLine": "One pattern per line",
+      "syntaxLimits": "Max 300 patterns, 255 chars each",
+      "addSet": "Add Exclusion Set"
+    },
+    "errorBoundary": {
+      "title": "Something went wrong",
+      "unexpected": "An unexpected error occurred",
+      "details": "Error Details",
+      "retry": "Try Again"
     }
   }
 }

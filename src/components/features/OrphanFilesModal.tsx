@@ -400,12 +400,14 @@ export default function OrphanFilesModal({
                             <span className="inline-flex items-center gap-1"><IconTrash size={14} />{t('orphan.deleteSelected', { count: selectedPaths.size, defaultValue: `Delete selected (${selectedPaths.size})` })}</span>
                         </button>
                         <div className="flex items-center gap-2 ml-auto border-2 border-[var(--border-main)] px-2 py-1">
-                            <IconSearch size={14} />
+                            <IconSearch size={14} aria-hidden="true" />
                             <input
+                                type="search"
+                                aria-label={t('orphan.search', { defaultValue: 'Search path...' })}
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
                                 placeholder={t('orphan.search', { defaultValue: 'Search path...' })}
-                                className="bg-transparent outline-none font-mono text-xs"
+                                className="bg-transparent font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-main-text)]"
                             />
                         </div>
                     </div>

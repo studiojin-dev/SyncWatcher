@@ -42,11 +42,11 @@ function VolumeCard({ volume }: VolumeCardProps) {
             <div className="flex items-center gap-4 mb-4 pb-4 border-b-2 border-dashed border-[var(--border-main)]">
                 {volume.is_removable ? (
                     <div className="p-2 bg-[var(--color-bg-tertiary)] border-2 border-[var(--border-main)]">
-                        <IconUsb size={24} stroke={2} className="text-[var(--text-primary)]" />
+                        <IconUsb size={24} stroke={2} className="text-[var(--text-primary)]" aria-hidden="true" />
                     </div>
                 ) : (
                     <div className="p-2 bg-[var(--bg-secondary)] border-2 border-[var(--border-main)]">
-                        <IconDeviceDesktop size={24} stroke={2} className="text-[var(--text-primary)]" />
+                        <IconDeviceDesktop size={24} stroke={2} className="text-[var(--text-primary)]" aria-hidden="true" />
                     </div>
                 )}
                 <div>
@@ -60,7 +60,15 @@ function VolumeCard({ volume }: VolumeCardProps) {
             </div>
 
             {/* Progress Bar (Neo) */}
-            <div className={`relative h-6 w-full bg-[var(--bg-secondary)] border-2 border-[var(--border-main)] mb-3 ${hasCapacity ? '' : 'opacity-40'}`}>
+            <div
+                role="meter"
+                aria-label={t('dashboard.usageLabel', { name: volume.name || volume.mount_point, defaultValue: '{{name}} storage used' })}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={hasCapacity ? usagePercent : undefined}
+                aria-valuetext={hasCapacity ? `${usagePercent}%` : unavailableLabel}
+                className={`relative h-6 w-full bg-[var(--bg-secondary)] border-2 border-[var(--border-main)] mb-3 ${hasCapacity ? '' : 'opacity-40'}`}
+            >
                 <div
                     className="h-full bg-[var(--accent-main)] border-r-2 border-[var(--border-main)] relative overflow-hidden"
                     style={{ width: `${usagePercent}%` }}

@@ -12,9 +12,10 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardAnimation, FadeIn } from '../components/ui/Animations';
+import DialogSurface from '../components/ui/DialogSurface';
 import InlineDialogModal from '../components/ui/InlineDialogModal';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useToast } from '../components/ui/Toast';
@@ -1032,6 +1033,7 @@ function RecurringScheduleModal({
   const [enabled, setEnabled] = useState(true);
   const [checksumMode, setChecksumMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const modalTitleId = useId();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unsupportedSchedule, setUnsupportedSchedule] = useState<RecurringSchedule | null>(null);
 
@@ -1155,13 +1157,18 @@ function RecurringScheduleModal({
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-sm">
       <CardAnimation>
-        <div className="neo-box w-full max-w-2xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+        <DialogSurface
+          labelledBy={modalTitleId}
+          busy={saving}
+          onEscape={saving ? undefined : onClose}
+          className="neo-box w-full max-w-2xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+        >
           <div className="mb-6 flex items-start justify-between gap-4 border-b-3 border-[var(--border-main)] pb-4">
             <div className="min-w-0">
               <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main-text)]">
                 {modalState.task.name}
               </p>
-              <h2 className="text-2xl font-heading font-black uppercase">
+              <h2 id={modalTitleId} className="text-2xl font-heading font-black uppercase">
                 {modalState.mode === 'create'
                   ? t('recurringSchedules.modal.addTitle')
                   : t('recurringSchedules.modal.editTitle')}
@@ -1369,7 +1376,7 @@ function RecurringScheduleModal({
             )}
 
             {displayedErrorMessage ? (
-              <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-3 py-2 text-sm text-[var(--accent-error-text)]">
+              <div role="alert" className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-3 py-2 text-sm text-[var(--accent-error-text)]">
                 {displayedErrorMessage}
               </div>
             ) : null}
@@ -1396,7 +1403,7 @@ function RecurringScheduleModal({
               ) : null}
             </div>
           </div>
-        </div>
+        </DialogSurface>
       </CardAnimation>
     </div>
   );

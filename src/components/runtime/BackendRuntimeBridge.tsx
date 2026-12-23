@@ -482,7 +482,10 @@ function BackendRuntimeBridge({
             });
             const now = Date.now();
             if (shouldShowRuntimeSyncErrorToast(lastRuntimeSyncErrorToastRef.current, errorMessage, now)) {
-                showToast('Failed to read runtime state', 'error');
+                showToast(
+                    t('errors.runtimeStateReadFailed', { defaultValue: 'Failed to read runtime state' }),
+                    'error',
+                );
                 lastRuntimeSyncErrorToastRef.current = {
                     message: errorMessage,
                     at: now,
