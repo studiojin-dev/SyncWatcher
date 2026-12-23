@@ -35,6 +35,12 @@ const locales: Record<string, Record<string, string>> = {
 
 // Strings that are legitimately the same as English: names, licence ids, units
 // and Spanish cognates. Anything else left in English is treated as untranslated.
+//
+// This check fails the suite when a key's value in another locale is identical to
+// the English value and contains a run of four or more Latin letters. If you add a
+// key that really should read the same in a locale (a product name, a unit, a
+// cognate), add its key path here: under '*' for every locale, or under the locale
+// name. Otherwise translate it.
 const SAME_AS_ENGLISH_ALLOWED: Record<string, string[]> = {
   '*': ['appName', 'about.licenseType', 'license.appStoreTitle'],
   es: [
@@ -101,7 +107,12 @@ describe('locale files', () => {
         (key) => strings[key] === base[key] && /[A-Za-z]{4,}/.test(base[key]) && !allowed.has(key),
       );
 
-      expect(untranslated).toEqual([]);
+      expect(
+        untranslated,
+        `${name}: these keys have the same text as English. Translate them in ` +
+          `src/locales/${name}/translation.json, or, if the text is meant to be identical ` +
+          '(a name, unit or cognate), add the key to SAME_AS_ENGLISH_ALLOWED in this file.',
+      ).toEqual([]);
     });
   });
 });

@@ -8,16 +8,18 @@
 
 ## 1. 요약
 
+**가장 먼저 볼 것 (R1, 고치지 않음):** 동기화 대상 폴더 안에 대상 루트를 가리키는 심볼릭 링크가 하나 있고, 사용자가 "삭제 후보 파일"에서 그 링크를 지우면 백업 폴더 전체가 영구 삭제된다. 링크가 대상 안의 다른 폴더나 파일을 가리키면 그 폴더·파일이 지워진다. 앱은 대상에 링크를 만들지 않으므로 사용자나 다른 도구가 만든 링크가 있을 때만 생기고, 삭제 전 확인 창은 뜨지만 목록에는 링크가 평범한 폴더로 보인다. 임시 디렉터리 재현 테스트 6개와 실제 앱 재현(8.4)이 있다. 삭제의 의미를 바꾸는 수정이라 사용자 결정을 기다리며 재현만 남겼다(2절 R1, 6절 1번).
+
 | 영역 | 점검 전 | 점검 후 |
 | --- | --- | --- |
-| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 480개 통과 + 예상 실패 1개 |
+| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 484개 통과 + 예상 실패 1개 |
 | 프런트엔드 커버리지 (구문 / 분기 / 함수 / 줄) | 72.21% / 64.50% / 71.73% / 72.47% | 76.90% / 69.01% / 78.02% / 76.96% |
-| Rust 테스트 (`cargo test`) | 412개 통과 | 472개 통과 + `#[ignore]` 6개(결함 재현) |
+| Rust 테스트 (`cargo test`) | 412개 통과 | 472개 통과 + `#[ignore]` 9개(결함 재현) |
 | `role="dialog"`를 가진 사용자 정의 대화상자 | 11개 중 1개 | 11개 중 11개 (소유자 디버그 창 제외) |
 | 라이브 리전(토스트·진행률·상태) | 2곳(YAML 편집기) | 토스트, 시작·동기화·dry-run·업데이트 진행률, 상태 배지 |
 | 프로그램적 레이블이 없는 폼 입력 | 30여 곳 | 0곳 (AST 스캔 기준) |
 | 로캘 키 수 (6개 로캘 동일) | 649 | 694 |
-| 영어 그대로인 문자열 (es / ja / zh / zh-TW) | 48 / 40 / 40 / 15 | 11 / 3 / 3 / 3 (모두 허용 목록) |
+| 영어 그대로인 문자열 (es / ja / zh / zh-TW) | 48 / 40 / 40 / 15 | 11 / 3 / 3 / 3 (모두 허용 목록. 세는 기준은 3.1) |
 
 프런트엔드 커버리지 수치는 테스트가 불러온 파일만 집계한다(`vitest.config.ts`에 `coverage.include`/`all` 없음). 아래 4.1의 제안 참고.
 
@@ -25,33 +27,29 @@
 
 조치의 "수정함"은 이 브랜치에 커밋된 것, "제안"은 손대지 않고 남긴 것이다.
 
+심각도 기준: 독립 검증(7절 4회차)을 받아들여, 사용자 데이터가 사라질 수 있는 것만 High로 둔다. 기능은 쓸 수 있지만 일부 사용자가 막히거나 수동 조치가 필요한 것은 Medium, 안내 문구나 표시의 문제는 Low다. 이 기준으로 R2, H1, H2, H3을 Medium으로, M1, M2, M3, M5, M8, M11을 Low로 옮겼다. 항목 번호는 커밋과 PR에서 참조하므로 처음 붙인 그대로 둔다(번호의 H·M은 현재 심각도가 아니다).
+
 ### High
 
 R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름과 영역별 테스트 내역은 4.2에 있다.
 
 | # | 영역 | 경로:줄 | 사용자 영향 | 조치 |
 | --- | --- | --- | --- | --- |
-| R1 | 버그(데이터 손실) | `src-tauri/src/sync_engine/engine.rs:1881-1978` `delete_orphan_paths` (`canonicalize` 1911, `remove_dir_all` 1975, `remove_file` 1977) | Orphan 정리에서 대상 안의 심볼릭 링크를 지우면 링크가 아니라 링크가 가리키는 실제 파일이 삭제된다. 디렉터리 링크면 실제 디렉터리에 `remove_dir_all`이 실행된다. 정상 동기화된 백업본이 사라질 수 있다. 영향은 대상 폴더 안으로 한정된다. 대상 밖을 가리키는 링크는 포함 검사(1915-1918)에서 건너뛰므로 대상 밖의 파일은 지워지지 않는다(그 링크 자체도 지워지지 않고 건너뜀으로 집계된다). 디렉터리 링크는 목록에서도 폴더로 표시된다. | 제안. 부모만 canonicalize하고 `symlink_metadata`로 판단해 링크 자체를 지우도록. 파괴적 삭제의 의미를 바꾸므로 ADR이 필요하다(5절). 재현(`#[ignore]`): `deleting_orphan_symlink_removes_link_not_its_target`, `deleting_orphan_directory_symlink_keeps_the_real_directory`, `orphan_directory_symlink_is_not_listed_as_a_directory` |
-| R2 | 버그(재개 실패) | `engine.rs:2010-2071` `copy_file_chunked` (대상을 `truncate(true)`로 여는 곳 2028-2032) | 복사가 중간에 취소되거나 실패하면 잘린 대상 파일이 "지금" 시각으로 남는다. 다음 실행은 이를 "대상이 더 새로운 충돌"로 분류해 자동으로 다시 복사하지 않는다. 취소한 뒤 재실행해도 그 파일은 사용자가 충돌 검토에서 직접 처리해야 완성된다. 기존 대상을 덮어쓰는 복사는 새 내용이 다 쓰이기 전에 옛 파일을 자른다. | 제안. 같은 디렉터리의 임시 이름으로 쓰고 완료 후 rename, 또는 취소·오류 시 진행 중이던 대상 삭제. 복사·충돌 규칙이 바뀌므로 ADR이 필요하다(5절). 재현(`#[ignore]`): `interrupted_copy_is_recopied_on_next_run`(실제 복사를 파일 중간에서 끊은 뒤 재실행해 파일이 완성되는지 본다. 현재는 4 MiB 중 1 MiB에서 멈춘 채 남는다). 잘린 파일이 "동기화됨"으로 처리되지는 않는다는 점은 `truncated_target_from_interrupted_copy_is_never_treated_as_in_sync`로 고정 |
-| H1 | 접근성 | `src/components/ui/InlineDialogModal.tsx:48`, `CancelConfirmModal.tsx:32`, `AutoUnmountConfirmModal.tsx:35`, `FirstRunIntroModal.tsx:24`, `features/SyncTaskValidationErrorModal.tsx:59`, `features/SyncTaskSourceRecommendationModal.tsx:90`, `features/LicenseActivation.tsx:269`, `features/UpdateChecker.tsx:328`, `features/ConflictReviewWindow.tsx:749`, `views/RecurringSchedulesView.tsx:1156` (기준 커밋의 줄) | 대화상자가 `div`뿐이라 스크린 리더가 대화상자가 열린 것을 알리지 않고, 키보드 포커스가 뒤쪽 화면에 남아 Tab으로 가려진 컨트롤을 조작할 수 있었다. 강제 복사·unmount·종료 같은 확인 창이 여기에 포함된다. | 수정함. `src/components/ui/DialogSurface.tsx`를 추가해 `role`(확인 창은 `alertdialog`), `aria-modal`, `aria-labelledby`/`aria-describedby`, 포커스 트랩, 닫을 때 포커스 복귀, Esc(안전한 취소가 있는 창만)를 적용. 열릴 때 포커스는 첫 버튼이 아니라 패널 맨 앞의 보이지 않는 중립 지점에 두어, Enter·Space가 강제 복사 같은 버튼을 바로 누르지 않게 했다. 동작 변화: 예약 편집 창이 이제 Esc로 닫힌다(취소 버튼과 같음, 저장 중에는 무시). 테스트: `DialogSurface.test.tsx`, `ConfirmModals.a11y.test.tsx` |
-| H2 | 접근성 | `src/components/ui/Toast.tsx:65-175` | 동기화 실패·디스크 오류·저장 성공을 알리는 토스트가 라이브 리전이 아니어서 스크린 리더 사용자는 결과를 전혀 듣지 못했다. 닫기 버튼도 이름이 없었다. | 수정함. 항상 렌더링되는 숨은 라이브 리전 두 개(성공·정보는 `role="status"`, 오류·경고는 `role="alert"`)에 문구만 넣어 알린다. 보이는 토스트에는 라이브 속성을 두지 않아 두 번 읽히거나 닫기 버튼 이름이 함께 읽히지 않는다. 닫기 버튼에 이름 부여. 테스트: `Toast.test.tsx` |
-| H3 | 번역 | `src/locales/{es,ja,zh}/translation.json`의 `conflict.*` 25개, `syncTasks.autoUnmount*` 9개, `syncTasks.dryRunSyncRequiresRerun`, `app.autoUnmountConfirmNotification` | 스페인어·일본어·중국어(간체) 사용자에게 충돌 검토 창 전체와 자동 unmount 확인 창이 영어로 나왔다. "Force copy cannot be undone" 같은 되돌릴 수 없는 동작의 확인 문구가 포함된다. zh-TW는 자동 unmount 쪽 13개가 영어였다. | 수정함. es/ja/zh 각 38개(위 36개와 도움말 2개), zh-TW 13개 번역. 재발 방지 테스트: `src/locales/locales.parity.test.ts` |
+| R1 | 버그(데이터 손실) | `src-tauri/src/sync_engine/engine.rs:1881-1978` `delete_orphan_paths` (`canonicalize` 1911, `remove_dir_all` 1975, `remove_file` 1977) | Orphan 정리에서 대상 안의 심볼릭 링크를 지우면 링크가 아니라 링크가 가리키는 실제 파일이 삭제된다. 디렉터리 링크면 실제 디렉터리에 `remove_dir_all`이 실행된다. 정상 동기화된 백업본이 사라질 수 있다. 링크가 대상 루트나 자기 상위 폴더를 가리키면 포함 검사(1915)가 같은 경로도 통과시켜 그 폴더 전체가 지워진다. 대상 루트를 가리키는 링크 하나로 백업 전체가 삭제된다(재현 테스트로 확인). 제외 패턴 때문에 대상에만 두던 파일도 링크를 통해 지워질 수 있다(코드로만 판단). 삭제는 휴지통이 아니라 영구 삭제다. 대상 밖을 가리키는 링크는 포함 검사에서 건너뛰므로 대상 밖의 파일은 지워지지 않는다(그 링크 자체도 지워지지 않고 건너뜀으로 집계된다). 목록에서는 파일 링크든 폴더 링크든 모든 심볼릭 링크가 폴더로 표시된다(1842). 끊어진 링크는 존재 검사(1906)에서 건너뛰어져 Orphan 정리로 지울 수 없고, 이 결함으로 대상이 지워진 뒤 남는 링크도 그렇게 된다. 엔진은 대상에 링크를 만들지 않으므로 사용자나 다른 도구가 만든 링크가 있을 때만 생긴다. | 제안. 부모만 canonicalize하고 `symlink_metadata`로 판단해 링크 자체를 지우도록. 파괴적 삭제의 의미를 바꾸므로 ADR이 필요하다(5절). 재현(`#[ignore]`): `deleting_orphan_symlink_removes_link_not_its_target`, `deleting_orphan_directory_symlink_keeps_the_real_directory`, `deleting_orphan_symlink_to_target_root_keeps_the_target`, `orphan_directory_symlink_is_not_listed_as_a_directory`, `orphan_file_symlink_is_not_listed_as_a_directory`, `dangling_orphan_symlink_can_be_deleted`. 수정할 때는 목록의 `is_dir` 판정과 끊어진 링크 처리도 함께 고쳐야 한다 |
 
 ### Medium
 
 | # | 영역 | 경로:줄 | 사용자 영향 | 조치 |
 | --- | --- | --- | --- | --- |
-| M1 | 버그(번역 키 오용) | `src/views/sync-tasks/useSyncTaskActions.ts:400` | App Store 빌드에서 폴더 접근 권한(보안 범위 북마크)을 얻지 못하면 "찾아보기로 폴더를 다시 선택하세요" 대신 `syncTasks.selectVolume`의 "볼륨 선택"이 토스트로 나와 무엇을 해야 할지 알 수 없었다. 키가 존재해 `defaultValue`가 쓰이지 않았다. | 수정함. 전용 키 `syncTasks.errors.folderAccessRequired` 추가(6개 로캘). 재현 테스트: `src/views/SyncTasksView.actions.test.tsx:652` "asks the user to re-select the folder when App Store folder access cannot be captured" |
-| M2 | 번역(하드코딩) | `src/components/runtime/SyncTaskSourceRecommendationBridge.tsx:84,138,148`, `src/views/sync-tasks/SyncTaskFormModal.tsx:384` | 한국어 문장("현재 제안할 수 있는 UUID 업데이트가 없습니다." 등)과 "로딩 중..."이 코드에 박혀 있어 모든 언어 사용자에게 한국어로 나왔다. | 수정함. `sourceRecommendation.noneAvailable/taskNotFound/updated`, `common.loading` 사용 |
-| M3 | 번역(하드코딩) | `src/components/settings/ExclusionSetsManager.tsx` 전체, `features/TaskLogsModal.tsx:162-198`, `ui/ErrorBoundary.tsx:69-96`, `ui/StartupProgressOverlay.tsx:79`, `runtime/BackendRuntimeBridge.tsx:485`, `views/sync-tasks/useSyncTaskFormController.ts:461,514,620,672`, `useSyncTaskActions.ts:392`, `features/ConflictReviewWindow.tsx:431,439,632,718-731`, `features/ConflictSessionListPanel.tsx:77`, `views/sync-tasks/SyncTaskFormModal.tsx:608,663` | 제외 세트 관리 화면 전체, 로그 화면 문구, 오류 화면, 여러 오류 토스트가 영어 고정이었다. 충돌 검토 창에는 "Source 열기"처럼 영어와 한국어가 섞인 버튼이 있었다. | 수정함. 새 키를 6개 로캘에 추가(M1·M2·M5·M10의 키를 합쳐 브랜치 전체 45개, 목록은 3.2) |
+| R2 | 버그(재개 실패) | `engine.rs:2010-2071` `copy_file_chunked` (대상을 `truncate(true)`로 여는 곳 2028-2032) | 복사가 중간에 취소되거나 실패하면 잘린 대상 파일이 "지금" 시각으로 남는다. 다음 실행은 이를 "대상이 더 새로운 충돌"로 분류해 자동으로 다시 복사하지 않는다. 취소한 뒤 재실행해도 그 파일은 사용자가 충돌 검토에서 직접 처리해야 완성된다. 기존 대상을 덮어쓰는 복사는 새 내용이 다 쓰이기 전에 옛 파일을 자른다. 앱에서는 조용한 손실이 아니다. 충돌 검토에 올라오고 강제 복사로 완성된다. 손실로 이어지는 경우는 사용자가 "대상이 더 새로움" 표시를 믿고 건너뛴 뒤 소스(카드 등)를 지울 때다. 예외로, 소스의 수정 시각이 중단 시각과 같은 초이거나 미래이면 충돌이 아니라 변경으로 분류돼 자동으로 다시 복사된다. 명령줄 도구 `sync-cli`는 충돌 후보를 표시하지 않고 복사할 것이 없으면 "Nothing to synchronize!"를 출력하므로(`src-tauri/src/bin/sync-cli.rs:163-167`, `engine.rs:1702-1712`) 잘린 파일이 아무 표시 없이 남는다(이 두 가지는 코드로만 판단). | 제안. 같은 디렉터리의 임시 이름으로 쓰고 완료 후 rename, 또는 취소·오류 시 진행 중이던 대상 삭제. 복사·충돌 규칙이 바뀌므로 ADR이 필요하다(5절). 재현(`#[ignore]`): `interrupted_copy_is_recopied_on_next_run`(실제 복사를 파일 중간에서 끊은 뒤 재실행해 파일이 완성되는지 본다. 현재는 4 MiB 중 1 MiB에서 멈춘 채 남는다). 잘린 파일이 "동기화됨"으로 처리되지는 않는다는 점은 `truncated_target_from_interrupted_copy_is_never_treated_as_in_sync`로 고정. 임시 파일 방식으로 고칠 때는 rename 전의 심볼릭 링크 대상 보호를 유지하고, 중단 시 남는 임시 파일이 Orphan 목록에 나오는 문제를 같이 다뤄야 한다 |
+| H1 | 접근성 | `src/components/ui/InlineDialogModal.tsx:48`, `CancelConfirmModal.tsx:32`, `AutoUnmountConfirmModal.tsx:35`, `FirstRunIntroModal.tsx:24`, `features/SyncTaskValidationErrorModal.tsx:59`, `features/SyncTaskSourceRecommendationModal.tsx:90`, `features/LicenseActivation.tsx:269`, `features/UpdateChecker.tsx:328`, `features/ConflictReviewWindow.tsx:749`, `views/RecurringSchedulesView.tsx:1156` (기준 커밋의 줄) | 대화상자가 `div`뿐이라 스크린 리더가 대화상자가 열린 것을 알리지 않고, 키보드 포커스가 뒤쪽 화면에 남아 Tab으로 가려진 컨트롤을 조작할 수 있었다. 강제 복사·unmount·종료 같은 확인 창이 여기에 포함된다. | 수정함. `src/components/ui/DialogSurface.tsx`를 추가해 `role`(확인 창은 `alertdialog`), `aria-modal`, `aria-labelledby`/`aria-describedby`, 포커스 트랩, 닫을 때 포커스 복귀, Esc(안전한 취소가 있는 창만)를 적용. 열릴 때 포커스는 첫 버튼이 아니라 패널 맨 앞의 보이지 않는 중립 지점에 두어, Enter·Space가 강제 복사 같은 버튼을 바로 누르지 않게 했다. 배경을 클릭해 포커스가 빠진 뒤의 Tab·Shift+Tab도 대화상자 안으로 되돌린다(8절 로컬 확인에서 수정). 동작 변화: 전에는 작업 편집 창만 Esc로 닫혔는데, 이제 9개가 더 Esc로 닫힌다(취소 확인, 자동 unmount 확인, 첫 실행 안내, 검증 오류, 소스 추천, 라이선스, 업데이트(안내·오류 상태), 충돌 확인, 예약 편집). 모두 기존 취소·닫기 버튼과 같은 처리이고 처리 중에는 무시한다. 예약 편집 창은 입력을 바꾼 뒤에는 Esc를 무시해, 저장하지 않은 입력이 키 한 번으로 사라지지 않는다. 순방향 Tab 가두기는 테스트 환경(happy-dom)이 Tab 이동을 하지 않아 Chromium에서 직접 확인했다(8.3). 열릴 때 포커스를 가져오는 동작에 대한 판단은 7절 4회차에 있다. 테스트: `DialogSurface.test.tsx`, `ConfirmModals.a11y.test.tsx` |
+| H2 | 접근성 | `src/components/ui/Toast.tsx:65-175` | 동기화 실패·디스크 오류·저장 성공을 알리는 토스트가 라이브 리전이 아니어서 스크린 리더 사용자는 결과를 전혀 듣지 못했다. 닫기 버튼도 이름이 없었다. | 수정함. 항상 렌더링되는 숨은 라이브 리전 두 개(성공·정보는 `role="status"`, 오류·경고는 `role="alert"`)에 문구만 넣어 알린다. 보이는 토스트에는 라이브 속성을 두지 않아 두 번 읽히거나 닫기 버튼 이름이 함께 읽히지 않는다. 닫기 버튼에 이름 부여. 테스트: `Toast.test.tsx` |
+| H3 | 번역 | `src/locales/{es,ja,zh}/translation.json`의 `conflict.*` 25개, `syncTasks.autoUnmount*` 9개, `syncTasks.dryRunSyncRequiresRerun`, `app.autoUnmountConfirmNotification` | 스페인어·일본어·중국어(간체) 사용자에게 충돌 검토 창 전체와 자동 unmount 확인 창이 영어로 나왔다. "Force copy cannot be undone" 같은 되돌릴 수 없는 동작의 확인 문구가 포함된다. zh-TW는 12개가 영어와 같았다(자동 unmount 9개, `dryRunSyncRequiresRerun`, 자동 unmount 알림, 도움말 제목 1개). | 수정함. es/ja/zh 각 38개(위 36개와 도움말 2개), zh-TW 13개 번역(위 12개와, 영어와 일부만 같던 도움말 문장 1개). 재발 방지 테스트: `src/locales/locales.parity.test.ts` |
 | M4 | 접근성 | `src/views/SettingsView.tsx:104-368`, `src/views/sync-tasks/SyncTaskFormModal.tsx:239-665`, `src/components/settings/ExclusionSetsManager.tsx:59-133`, `features/LicenseActivation.tsx:348`, `features/OrphanFilesModal.tsx:404`, `features/ConflictReviewWindow.tsx:700` | 보이는 레이블이 `label` 요소이긴 하지만 입력과 연결돼 있지 않아 스크린 리더가 입력란을 "편집 가능한 텍스트"로만 읽었다. 스위치 3개(MCP, 로그인 시 실행, 알림)는 이름이 없었다. | 수정함. `aria-label`을 기존 번역 키로 부여. 라이선스 키 입력은 오류 메시지와 `aria-describedby`/`aria-invalid`로 연결 |
-| M5 | 접근성 | `src/components/ui/StartupProgressOverlay.tsx:62`, `features/SyncResultView.tsx:244`, `features/DryRunResultView.tsx:248`, `features/UpdateChecker.tsx:375`, `src/components/VolumeCard.tsx:62` | 진행 막대가 색칠한 `div`라 보조기술에 진행률이 전달되지 않았다. 동기화 완료·실패 상태 배지와 실패 사유도 알림이 없었다. | 수정함. `role="progressbar"`(+`aria-valuenow`/`aria-valuetext`), 볼륨 사용량은 `role="meter"`(용량을 모르는 네트워크 볼륨은 값 없는 `role="img"`), 상태 배지 `role="status"`, 실패 사유 `role="alert"` |
 | M6 | 접근성 | `src/index.css:128`, `features/LicenseActivation.tsx:354`, `features/OrphanFilesModal.tsx:408` | `outline: none`에 대체 표시가 배경색 변화(1.23:1)뿐이라 키보드 사용자가 어느 입력란에 있는지 보기 어려웠다. | 수정함. `:focus-visible`에 3px 외곽선(`--accent-main-text`, 흰 배경 대비 6.77:1, 어두운 배경 8.25:1) |
 | M7 | 접근성 | `src/views/sync-tasks/SyncTaskList.tsx:100`, `src/views/ActivityLogView.tsx:101` | "Watching for changes..." 같은 작업 상태 문구가 `opacity-50`이라 대비 2.61:1(밝은 테마), 2.91:1(어두운 테마)로 AA 4.5:1에 못 미쳤다. | 수정함. 불투명도 제거(10.37:1 / 8.13:1). 색 값은 바꾸지 않음 |
-| M8 | 접근성 | `src/index.css`, `src/components/ui/Animations.tsx`, `Toast.tsx` | "동작 줄이기"를 켠 사용자에게도 페이지 전환·카드 등장·토스트 슬라이드와 `animate-pulse`가 그대로 재생됐다. 기존 대응은 피자 애니메이션 한 곳뿐. | 수정함. 전역 `@media (prefers-reduced-motion: reduce)` 규칙과 `MotionConfig reducedMotion="user"`(`src/App.tsx:1083` 주 창, `:1064` 충돌 검토 창). 실제 앱 창에서의 확인은 하지 못함(5절) |
 | M9 | 접근성 | `src/components/settings/ExclusionSetsManager.tsx:81,84`, `src/components/ui/Toast.tsx:164` | 이름 없는 아이콘 버튼(저장·취소·닫기). 스크린 리더가 "버튼"으로만 읽는다. | 수정함 |
 | M10 | 접근성 | `src/views/sync-tasks/SyncTaskList.tsx:186-215` | 체크섬·감시·자동 unmount 배지가 색과 점선 테두리로만 켜짐/꺼짐을 구분하고 영어 `title`만 있었다. | 수정함. `role="img"`와 "감시 모드: 켜짐" 형태의 이름 부여(`common.on`/`common.off`) |
-| M11 | 접근성 | `src/context/SettingsContext.tsx:234`, `index.html:2` | 앱 언어를 바꿔도 `<html lang="en">`이 그대로라 스크린 리더가 한국어·일본어 문장을 영어 발음 규칙으로 읽고, CJK 글꼴 선택도 영어 기준이었다. | 수정함. 언어 변경 시 `lang` 갱신. 테스트: `useSettings.test.tsx` |
 | M12 | 버그 | `src/hooks/useSyncTaskStatus.ts:482,590` | 취소 여부를 오류 문자열에 `cancel`이 들어 있는지로 판별한다. `/Volumes/Archive/Cancelled Orders/a.pdf: Permission denied`처럼 경로에 cancel이 들어간 실제 실패가 "취소됨"으로 표시된다. | 제안. 백엔드가 종료 사유를 구조화해 보내도록(`SyncSessionFinishedEvent.status`는 이미 있음) 바꾸는 것이 맞아 프런트만 고치지 않았다. 재현: `useSyncTaskStatus.sessions.test.ts`의 `it.fails('does not report a failure as cancelled ...')` |
 | M13 | 오류 경로 | `src/hooks/useExclusionSets.ts:296-339`, `src/locales/*/translation.json`의 `errors.diskFull`, `errors.permissionDenied`, `errors.smbDisconnected`, `errors.fileNotFound`, `errors.networkError` | 제외 세트 생성·수정·삭제가 실패하면 화면만 조용히 되돌아가고 알림이 없다. 또 디스크 가득·권한 없음·SMB 끊김용 번역 키가 있지만 어디서도 쓰지 않아, 이런 오류는 OS 원문(`No space left on device (os error 28)`)이 그대로 표시된다. | 제안. 실패 시 토스트 표시, 백엔드 오류 종류를 번역 키로 매핑. 롤백 동작 자체는 `useExclusionSets.mutations.test.ts`로 고정 |
 | M14 | 번역(날짜) | `src/components/features/ConflictReviewWindow.tsx:71`, `ConflictSessionListPanel.tsx:13`, `TaskLogsModal.tsx:210`, `src/views/RecurringSchedulesView.tsx:67,80`, `BackendRuntimeBridge.tsx:195` 외 | 날짜·시각이 `toLocaleString()`/`Intl.DateTimeFormat(undefined)`로 시스템 로캘을 따른다. 앱 언어를 일본어로 두고 시스템이 영어면 일본어 문장 안에 `12/23/2026, 3:04 PM`이 섞인다. | 제안. `i18n.language`를 로캘로 넘기는 공용 포매터. 의도(시스템 설정 우선)일 수 있어 결정이 필요 |
@@ -64,6 +62,12 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 | # | 영역 | 경로:줄 | 사용자 영향 | 조치 |
 | --- | --- | --- | --- | --- |
+| M1 | 버그(번역 키 오용) | `src/views/sync-tasks/useSyncTaskActions.ts:400` | App Store 빌드에서 폴더 접근 권한(보안 범위 북마크)을 얻지 못하면 "찾아보기로 폴더를 다시 선택하세요" 대신 `syncTasks.selectVolume`의 "볼륨 선택"이 토스트로 나와 무엇을 해야 할지 알 수 없었다. 키가 존재해 `defaultValue`가 쓰이지 않았다. | 수정함. 전용 키 `syncTasks.errors.folderAccessRequired` 추가(6개 로캘). 재현 테스트: `src/views/SyncTasksView.actions.test.tsx:652` "asks the user to re-select the folder when App Store folder access cannot be captured" |
+| M2 | 번역(하드코딩) | `src/components/runtime/SyncTaskSourceRecommendationBridge.tsx:84,138,148`, `src/views/sync-tasks/SyncTaskFormModal.tsx:384` | 한국어 문장("현재 제안할 수 있는 UUID 업데이트가 없습니다." 등)과 "로딩 중..."이 코드에 박혀 있어 모든 언어 사용자에게 한국어로 나왔다. | 수정함. `sourceRecommendation.noneAvailable/taskNotFound/updated`, `common.loading` 사용 |
+| M3 | 번역(하드코딩) | `src/components/settings/ExclusionSetsManager.tsx` 전체, `features/TaskLogsModal.tsx:162-198`, `ui/ErrorBoundary.tsx:69-96`, `ui/StartupProgressOverlay.tsx:79`, `runtime/BackendRuntimeBridge.tsx:485`, `views/sync-tasks/useSyncTaskFormController.ts:461,514,620,672`, `useSyncTaskActions.ts:392`, `features/ConflictReviewWindow.tsx:431,439,632,718-731`, `features/ConflictSessionListPanel.tsx:77`, `views/sync-tasks/SyncTaskFormModal.tsx:608,663` | 제외 세트 관리 화면 전체, 로그 화면 문구, 오류 화면, 여러 오류 토스트가 영어 고정이었다. 충돌 검토 창에는 "Source 열기"처럼 영어와 한국어가 섞인 버튼이 있었다. | 수정함. 새 키를 6개 로캘에 추가(M1·M2·M5·M10의 키를 합쳐 브랜치 전체 45개, 목록은 3.2) |
+| M5 | 접근성 | `src/components/ui/StartupProgressOverlay.tsx:62`, `features/SyncResultView.tsx:244`, `features/DryRunResultView.tsx:248`, `features/UpdateChecker.tsx:375`, `src/components/VolumeCard.tsx:62` | 진행 막대가 색칠한 `div`라 보조기술에 진행률이 전달되지 않았다. 동기화 완료·실패 상태 배지와 실패 사유도 알림이 없었다. | 수정함. `role="progressbar"`(+`aria-valuenow`/`aria-valuetext`), 볼륨 사용량은 `role="meter"`(용량을 모르는 네트워크 볼륨은 값 없는 `role="img"`), 상태 배지 `role="status"`, 실패 사유 `role="alert"` |
+| M8 | 접근성 | `src/index.css`, `src/components/ui/Animations.tsx`, `Toast.tsx` | "동작 줄이기"를 켠 사용자에게도 페이지 전환·카드 등장·토스트 슬라이드와 `animate-pulse`가 그대로 재생됐다. 기존 대응은 피자 애니메이션 한 곳뿐. | 수정함. 전역 `@media (prefers-reduced-motion: reduce)` 규칙과 `MotionConfig reducedMotion="user"`(`src/App.tsx:1083` 주 창, `:1064` 충돌 검토 창). 진행 중임을 알리는 회전 표시(`animate-spin`)는 멈추면 정지 화면으로 보이므로 예외로 두어 느린 속도로 계속 돈다. 깜빡임(`animate-pulse`)은 멈추되 옆의 문구("실행 중", 진행률)는 그대로 보인다. framer-motion은 이동만 끄고 투명도 전환은 유지한다. 동작 줄이기를 켠 실제 화면은 확인하지 못함(5절) |
+| M11 | 접근성 | `src/context/SettingsContext.tsx:234`, `index.html:2` | 앱 언어를 바꿔도 `<html lang="en">`이 그대로라 스크린 리더가 한국어·일본어 문장을 영어 발음 규칙으로 읽고, CJK 글꼴 선택도 영어 기준이었다. | 수정함. 언어 변경 시 `lang` 갱신. 테스트: `useSettings.test.tsx` |
 | L1 | 접근성 | `src/components/features/ConflictReviewWindow.tsx:694` | 충돌 항목을 미리보기로 고르는 동작이 `div` 클릭뿐이라 키보드로 할 수 없었다. | 수정함. 경로 줄을 `button`(`aria-current`)으로, 체크박스에 "{{path}} 선택" 이름 부여 |
 | L2 | 접근성 | `src/views/sync-tasks/SyncTaskList.tsx:231-330`, `SyncTaskFormModal.tsx:120-508`, `TaskLogsModal.tsx:166,173` | 아이콘 버튼의 이름이 `title`에만 의존했고 일부는 영어 고정("View Logs", "Browse...", "Auto Scroll"). "EDIT"/"DEL" 버튼은 작업 이름이 없어 목록에서 구분되지 않았다. | 수정함. 번역된 `aria-label`, 자동 스크롤 토글에 `aria-pressed` |
 | L3 | 접근성 | `src/components/ui/Tooltip.tsx:84-96` | 툴팁이 Esc로 닫히지 않고(WCAG 1.4.13), 클릭 토글이 `aria-expanded` 없이 동작한다. | 제안 |
@@ -85,7 +89,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 ### 3.1 로캘 대조 결과
 
-기준 언어는 `en`. 대조 스크립트는 일회용으로 돌리고 커밋하지 않았다. 같은 검사를 `src/locales/locales.parity.test.ts`가 상시 수행한다. 이 테스트는 "영어와 같은 값"도 실패로 처리하는 새 관문이다. 번역하지 않는 것이 맞는 문자열을 추가할 때는 테스트 안의 허용 목록에 키를 넣어야 한다.
+기준 언어는 `en`. 대조 스크립트는 일회용으로 돌리고 커밋하지 않았다. 같은 검사를 `src/locales/locales.parity.test.ts`가 상시 수행한다. 이 테스트는 "영어와 같은 값"도 실패로 처리하는 새 관문이다. 번역하지 않는 것이 맞는 문자열(이름, 단위, 동형어)을 추가할 때는 테스트 파일의 `SAME_AS_ENGLISH_ALLOWED`에 키를 넣는다(`'*'`는 전 로캘, 로캘 이름은 그 로캘만). 사용법은 테스트 파일의 주석과 실패 메시지에도 적었다. 이 검사는 값 전체가 영어와 같고 영문자가 4자 이상 이어질 때만 잡으므로, 일부만 영어인 문자열은 통과한다.
 
 | 로캘 | 키 수 (전 → 후) | 누락 키 | 남는 키 | 보간 변수 불일치 | 빈 값 | 중복 키 | 영어와 동일 (전 → 후) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -98,7 +102,8 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 - 코드에서 쓰는데 `en`에 없는 키: 0개.
 - 복수형 키(`_one`/`_other`): 0개(L9).
-- 남은 "영어와 동일" 항목은 테스트의 허용 목록에 있다: 전 로캘 `appName`, `about.licenseType`(Apache-2.0), `license.appStoreTitle`(Lifetime Supporter); 스페인어 동형어 `dashboard.bytesPerSecond`, `settings.unitDecimal`, `settings.sectionLegal`, `settings.updateChannelBeta`, `sync.error`, `common.error`, `saveRules.tokensTitle`, `saveRules.category.proxy`.
+- 표의 "영어와 동일"은 위 검사 기준(영문자 4자 이상)으로 센 값이다. 기준 없이 값이 같은 키를 모두 세면 전 5 / 51 / 43 / 42 / 17, 후 5 / 14 / 6 / 5 / 5(ko / es / ja / zh / zh-TW)다. 차이는 `dashboard.capacityUnavailable`, `saveRules.category.raw`, es의 `common.no`, ja의 `common.ok`처럼 짧아서 검사에 걸리지 않는 값이다.
+- 검사 기준으로 남은 "영어와 동일" 항목은 테스트의 허용 목록에 있다: 전 로캘 `appName`, `about.licenseType`(Apache-2.0), `license.appStoreTitle`(Lifetime Supporter); 스페인어 동형어 `dashboard.bytesPerSecond`, `settings.unitDecimal`, `settings.sectionLegal`, `settings.updateChannelBeta`, `sync.error`, `common.error`, `saveRules.tokensTitle`, `saveRules.category.proxy`.
 
 ### 3.2 채운 것
 
@@ -144,7 +149,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 | 모듈 | 전 (구문 / 분기) | 후 (구문 / 분기) | 추가한 테스트 |
 | --- | --- | --- | --- |
-| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 5개에 138개(예상 실패 1개 포함) |
+| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 6개에 142개(예상 실패 1개 포함) |
 | `src/hooks/useSyncTaskStatus.ts` (진행률·세션 집계) | 58.2 / 41.8 | 99.0 / 89.1 | `useSyncTaskStatus.sessions.test.ts` (23) |
 | `src/hooks/useExclusionSets.ts` | 57.6 / 41.4 | 94.9 / 75.9 | `useExclusionSets.mutations.test.ts` (10) |
 | `src/context/DistributionContext.tsx` | 17.2 / 0.0 | 96.5 / 75.0 | `DistributionContext.test.tsx` (10, `distributionPolicy`·`pathAccess` 포함) |
@@ -153,7 +158,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 | `src/components/settings/ExclusionSetsManager.tsx` | 측정 안 됨(테스트 없음) | 100 / 87.5 | `ExclusionSetsManager.test.tsx` (6) |
 | `src/components/ui/*` | 70.2 / 61.4 | 79.2 / 72.1 | `DialogSurface.test.tsx` (9), `Toast.test.tsx` (8), `ConfirmModals.a11y.test.tsx` (7) |
 | `src/locales/*` | 검사 없음 | 키·변수·미번역 상시 검사 | `locales.parity.test.ts` (26) |
-| 기존 파일에 추가 | | | `SyncResultView.test.tsx` (+3), `VolumeCard.test.tsx` (+2), `useSettings.test.tsx` (+1), `SyncTasksView.actions.test.tsx` (+1), `BackendRuntimeBridge.test.tsx` (+1) |
+| 기존 파일에 추가 | | | `SyncResultView.test.tsx` (+3), `VolumeCard.test.tsx` (+2), `useSettings.test.tsx` (+1), `SyncTasksView.actions.test.tsx` (+1), `BackendRuntimeBridge.test.tsx` (+1), `RecurringSchedulesView.test.tsx` (+3), `DialogSurface.test.tsx` (+1) |
 
 전체 수치는 마지막 커밋 기준으로 다시 잰 값이다. 모듈별 수치는 검토 후 수정(토스트·대화상자·M1 테스트) 직전에 잰 값이라 소수점 단위로 다를 수 있다.
 
@@ -179,11 +184,11 @@ Rust 커버리지 도구(`cargo-llvm-cov`, `tarpaulin`)가 설치돼 있지 않�
 | 테스트 수 | 전 | 후 |
 | --- | --- | --- |
 | 통과 | 412 | 472 |
-| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 6 |
+| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 9 |
 
 | 영역 | 파일 | 기존에 덮던 것 | 추가한 테스트 | 남은 빈틈(제안) |
 | --- | --- | --- | --- | --- |
-| 동기화 엔진: 복사·충돌·삭제 전파·재개·진행률 | `src-tauri/src/sync_engine/engine.rs` | 61개: 기본 복사, 대상이 더 새로운 충돌, 제외 패턴, 스캔 취소, orphan 찾기·삭제 기본, 저장 규칙, 다중 소스 | 18개(6개 ignore): 두 번째 실행은 아무것도 복사하지 않음, 체크섬 모드가 같은 크기·같은 mtime의 내용 변경을 감지, 부분 실행 후 나머지만 복사, 복사 중 취소 후 재실행, 잘린 대상을 동기화된 것으로 보지 않음, 복사 진행률 합계와 완료, 복사 후 검증 성공 경로, 소스에 없는 대상 파일을 지우지 않음, orphan 삭제가 절대 경로·탈출 경로를 건너뜀, 소스 심볼릭 링크를 따라가지 않음, 대상이 없을 때 dry-run이 대상을 만들지 않음 | `VerificationFailed` 분기는 결함 주입 지점이 없어 테스트 불가. 오류 종류를 문자열("Verification failed")로 고른다. |
+| 동기화 엔진: 복사·충돌·삭제 전파·재개·진행률 | `src-tauri/src/sync_engine/engine.rs` | 61개: 기본 복사, 대상이 더 새로운 충돌, 제외 패턴, 스캔 취소, orphan 찾기·삭제 기본, 저장 규칙, 다중 소스 | 21개(9개 ignore): 두 번째 실행은 아무것도 복사하지 않음, 체크섬 모드가 같은 크기·같은 mtime의 내용 변경을 감지, 부분 실행 후 나머지만 복사, 복사 중 취소 후 재실행, 잘린 대상을 동기화된 것으로 보지 않음, 복사 진행률 합계와 완료, 복사 후 검증 성공 경로, 소스에 없는 대상 파일을 지우지 않음, orphan 삭제가 절대 경로·탈출 경로를 건너뜀, 소스 심볼릭 링크를 따라가지 않음, 대상 루트를 가리키는 링크·파일 링크·끊어진 링크의 Orphan 처리(ignore 3개), 대상이 없을 때 dry-run이 대상을 만들지 않음 | `VerificationFailed` 분기는 결함 주입 지점이 없어 테스트 불가. 오류 종류를 문자열("Verification failed")로 고른다. |
 | 파일 감시 이벤트 | `src-tauri/src/watcher.rs` | 4개: 디바운스 한 번, 시작·중지, 소스 스냅샷 | 10개: 분리된 버스트는 콜백도 분리, 경로 중복 제거와 마지막 이벤트 종류, 경로 없는 이벤트 무시, 송신자 끊김 시 종료, 취소 후 콜백 없음, 디바운스 대기 중 취소, notify 종류 매핑, 없는 경로 감시 실패, 재시작 시 경로 교체 | 감시 이벤트에 시스템 메타데이터·제외 패턴 필터가 없다(R4). 실제 FSEvents 테스트 없음. |
 | 카메라 다중 슬롯·카메라 식별 | `src-tauri/src/camera_identity.rs` (+ 엔진의 다중 소스) | 9개: EXIF 일련번호, 손상 데이터, 폴더 서명 | 7개: 최신 5장만 읽음, 가장 큰 번호의 DCIM 폴더 우선, 숨김·비이미지 건너뜀, 짧은·소문자·비ASCII 폴더명 정규화, 같은 카메라의 카드 두 장이 같은 식별 근거를 가짐(슬롯 구분 불가를 고정) | 폴더 32개·항목 4096개 상한 미검증. 다중 소스 감시 시작 경로는 `AppHandle`이 필요. |
 | 날짜 형식 규칙 | `src-tauri/src/save_rules/template.rs`, `metadata.rs`, `mod.rs` | 21개: 토큰 렌더링, EXIF·MP4·사이드카 파싱 | 13개: `{MM}`(월)과 `{mm}`(분) 구분과 0 채움, 토큰 대소문자, 연말·윤년 경계, 불가능한 EXIF 날짜 거부, RFC 3339 오프셋, 잘못된 사이드카, 수정일 기준 모드, 자정을 넘는 촬영 시각, 내장 프리셋이 언어와 무관하게 ISO 순서 | Rust에는 로캘별 날짜 코드가 없다(형식 고정, `saveRules.tokensDateHelp`의 설명과 일치). UTC 영상 시각과 mtime 유래 날짜는 프로세스 시간대에 의존. EXIF 오프셋·서브초는 읽지 않음. |
@@ -191,7 +196,7 @@ Rust 커버리지 도구(`cargo-llvm-cov`, `tarpaulin`)가 설치돼 있지 않�
 | 설정 마이그레이션 | `src-tauri/src/config_store.rs` | 24개: 정규화, 레거시 세트, 자격 증명 제거, 토큰 채움 | 11개: 손상 파일은 파싱 오류를 내고 원본을 건드리지 않음, 읽을 수 없는 파일을 기본값으로 덮어쓰지 않음, 읽기 전용 디렉터리에서 패닉 없음, 빈 파일은 기본값 생성, 옛 설정 파일의 값 유지와 새 필드 채움, 변경 없는 로드는 파일을 다시 쓰지 않음, 최소 레거시 작업 레코드 왕복, 원자적 저장이 임시 파일을 남기지 않음 | 스키마 버전이 없다(serde 기본값 + 정규화 후 재기록). `security_scoped.rs`의 레거시 채널 가져오기는 테스트 0개. 옛 파일의 모르는 필드는 재기록 때 사라진다(현재 동작으로 고정). |
 | 오류 경로 | `engine.rs`, `lib_tests.rs` | 2개 | 7개: 읽을 수 없는 소스 파일만 실패하고 나머지는 복사, 읽기 전용 대상 디렉터리, 없는 루트는 복사 전에 실패, 계획 후 소스 파일·소스 루트가 사라짐(볼륨 분리), 대상 사전 점검의 권한 오류 | 디스크 가득(ENOSPC) 분류가 없다(R5). |
 
-Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1, R2 / Medium: R3~R5 / Low: R6~R8). `#[ignore]` 6개는 R1(3개), R2, R3, R6의 재현 테스트이고, `cargo test --lib -- --ignored`로 돌리면 결함을 가리키는 단언에서 실패한다("the in-sync file the link points to must not be deleted", "the real directory must survive deleting a link to it", "a symlink is not a directory", "interrupted file must be completed by the next run", `Permission denied (os error 13)`, `left: 2, right: 3`).
+Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1 / Medium: R2~R5 / Low: R6~R8). `#[ignore]` 9개는 R1(6개), R2, R3, R6의 재현 테스트이고, `cargo test --lib -- --ignored`로 돌리면 결함을 가리키는 단언에서 실패한다("the in-sync file the link points to must not be deleted", "the real directory must survive deleting a link to it", "a symlink is not a directory", "deleting a link to the target root must not empty the target", "a symlink to a file is not a directory", "a dangling orphan link should be removable", "interrupted file must be completed by the next run", `Permission denied (os error 13)`, `left: 2, right: 3`).
 
 ### 4.3 접근성 화면별 점검표
 
@@ -239,9 +244,9 @@ Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1, R
 | --- | --- | --- |
 | 타입 검사 | `npx tsc --noEmit` | 오류 0 |
 | Lint | `npx eslint . --ext .ts,.tsx` (`lint:check`) | 오류 0, 경고 0 |
-| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  480 passed \| 1 expected fail (481)` |
+| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  484 passed \| 1 expected fail (485)` |
 | 프런트엔드 커버리지 | `npx vitest --coverage --run` | 구문 76.90% (3477/4521), 분기 69.01% (2165/3137), 함수 78.02% (845/1083), 줄 76.96% (3375/4385) |
-| Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 472 passed; 0 failed; 6 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 6개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
+| Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 472 passed; 0 failed; 9 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 9개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
 | 로캘 대조 | 일회용 스크립트 + `locales.parity.test.ts` | 누락 0, 변수 불일치 0, 중복 0 |
 
 하지 못한 검증:
@@ -251,6 +256,9 @@ Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1, R
 - `verify.sh`. `/tmp/sync-test`를 `rm -rf`하므로 실행하지 않았다.
 - Rust 커버리지 수치. `cargo-llvm-cov`/`tarpaulin`이 설치돼 있지 않고 도구 추가는 범위 밖이라, Rust 쪽은 코드와 기존 테스트를 읽어 빈틈을 정리했다.
 - 새 es/ja/zh/zh-TW 번역의 원어민 검수.
+- 동작 줄이기를 켠 화면(회전 표시 예외 포함).
+- 자동으로 뜨는 창(업데이트, 자동 unmount 확인, 소스 추천)이 입력 도중 열릴 때의 동작. 실제 앱에서 이 창들을 띄울 조건을 만들지 못했다(7절 4회차).
+- M4의 "레이블 없는 입력 0곳"은 커밋하지 않은 일회용 스캔의 결과라 다시 돌려 볼 수 없다. Mantine `Select`·`Switch`에 준 `aria-label`이 실제 입력 요소에 전달되는지는 따로 확인하지 않았다.
 
 App Store 심사 관문과 ADR 판단:
 
@@ -260,7 +268,7 @@ App Store 심사 관문과 ADR 판단:
 
 ## 6. 후속 제안 (우선순위순)
 
-1. R1·R2: orphan 심볼릭 링크 삭제와 중단된 복사의 임시 파일 처리(ADR 갱신과 함께). R3과 R5가 같은 복사 경로에 걸려 있다.
+1. R1, 그다음 R2: orphan 심볼릭 링크 삭제와 중단된 복사의 임시 파일 처리(ADR 갱신과 함께). 둘 다 재현만 두고 고치지 않았다. 삭제와 복사의 의미를 바꾸는 일은 사용자가 결정한다. R3과 R5가 같은 복사 경로에 걸려 있다.
 2. M12: 취소/실패를 문자열이 아닌 구조화된 종료 상태로 판별.
 3. M13: 디스크 가득·권한 없음·볼륨 분리 오류를 `errors.*` 키로 매핑해 사용자 언어로 안내하고, 제외 세트 저장 실패를 토스트로 알림.
 4. `useSyncTaskFormController`/`useSyncTaskActions` 테스트(다중 슬롯 추가 소스, SMB 마운트 캡처).
@@ -316,6 +324,33 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 | Low | 토스트 테스트가 `aria-atomic` 속성만 확인해, 앞선 토스트를 닫을 때 남은 알림 노드가 다시 쓰이는(다시 읽히는) 회귀를 잡지 못했다. | 수정. 닫은 뒤에도 남은 노드가 같은 요소인지 확인하는 테스트 추가 |
 
 3회차에서 제품 코드에 대한 발견이 없어 여기서 반복을 멈췄다(최대 5회 중 3회).
+
+### 4회차 (독립 검증)
+
+다른 세션의 독립 검증자가 `b6ee224` 기준으로 PR을 다시 봤다. 지적을 하나씩 확인해 맞는 것만 반영했다.
+
+| 지적 | 확인 | 조치 |
+| --- | --- | --- |
+| R1의 범위가 좁게 적혔다(대상 루트·상위 폴더 링크, 모든 링크가 폴더로 표시, 끊어진 링크는 삭제 불가) | 임시 디렉터리 테스트 3개를 새로 써서 모두 재현됨 | 보고서 R1 수정, `#[ignore]` 재현 테스트 3개 추가. 결함 자체는 고치지 않음 |
+| R2는 앱에서 충돌로 드러나고 수동으로 복구되므로 Medium | 동의 | Medium으로 옮김. `sync-cli`의 무표시와 같은 초 예외를 추가(코드로만 판단) |
+| 접근성·번역 항목은 데이터 영향이 없어 한 단계 낮다 | 동의. 심각도 기준을 2절 머리에 적음 | H1~H3은 Medium, M1·M2·M3·M5·M8·M11은 Low로 옮김 |
+| 전역 동작 줄이기 규칙이 로딩 회전 표시와 깜빡임도 멈춘다 | 맞음(`src/index.css`) | 회전 표시는 예외로 두어 계속 돈다. 깜빡임은 문구가 함께 보여 그대로 멈춤 |
+| 예약 편집 창이 Esc 한 번에 입력을 잃는다 | 맞음 | 입력이 바뀐 뒤에는 Esc를 무시. 테스트 3개 |
+| Esc로 닫히는 창이 9개 늘었는데 하나만 적혔다 | 맞음 | H1에 9개를 모두 적음 |
+| H1이 배경 클릭 뒤 Tab이 새는 틈을 숨긴다 | 검증 시점에는 맞았고 이후 `55865bd`에서 고쳐짐 | H1 문구를 현재 상태로 고침 |
+| 번역 대조 테스트가 새 관문인데 사용법이 부족하다 | 맞음 | 테스트 주석과 실패 메시지, 3.1에 허용 목록 사용법 추가 |
+| zh-TW 수치(13이 아니라 12), "영어와 동일" 수치의 기준 | 다시 세어 확인 | H3과 3.1 수정 |
+| 저장소 루트의 점검용 파일이 커밋에 섞일 수 있다 | 해당 파일은 지웠고 커밋에 없음 | 조치 없음 |
+
+동의하지 않은 것 하나: 자동으로 뜨는 창(업데이트, 자동 unmount 확인, 소스 추천)이 열릴 때 포커스를 가져오는 동작은 그대로 둔다.
+
+- 이 창들은 화면 전체를 덮는 모달이다. 포커스를 뒤에 두면 보이지 않는 입력란에 계속 타이핑하게 되고, 스크린 리더 사용자는 창이 뜬 것을 알 수 없다. 모달이 포커스를 가져오는 것이 WAI-ARIA 대화상자 패턴이다.
+- 포커스는 버튼이 아니라 패널 맨 앞의 중립 지점에 놓이므로, 타이핑하던 글자나 Enter·Space가 "업데이트"나 "unmount"를 누르지 않는다. 이 세 창 안에 다른 자동 포커스 지정은 없다.
+- 창을 닫으면 포커스가 타이핑하던 입력란으로 돌아가고 입력한 내용은 남는다(`DialogSurface.test.tsx` "gives a text field its focus and text back when a dialog opened over it closes").
+- 남는 불편: 창이 떠 있는 동안 친 글자는 버려지고, 그때 Esc를 누르면 창이 닫힌다. 이를 없애려면 입력 중에는 창 띄우기를 미루는 방식이 필요한데, 알림 시점을 바꾸는 일이라 제안으로 남긴다.
+- 실제 앱에서는 확인하지 못했다. 세 창 모두 띄울 조건(업데이트 서버 응답, 볼륨 unmount 요청, UUID 추천)을 임시 환경에서 만들지 못했다.
+
+이번 회차의 수정분은 다른 리뷰어의 재검토를 받지 않았다. 작성자가 diff를 한 번 다시 읽고 전체 검사(5절)를 다시 돌린 것이 전부다.
 
 ## 8. 로컬 실기 확인
 

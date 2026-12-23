@@ -146,6 +146,16 @@ h6 {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /*
+   * Busy indicators carry information ("still working"), so they must not freeze.
+   * Spinners keep turning at a slow, steady rate; pulsing labels and badges stay
+   * still but remain fully visible next to their text.
+   */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 ::-webkit-scrollbar {

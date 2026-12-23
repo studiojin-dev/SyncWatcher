@@ -126,6 +126,43 @@ describe('DialogSurface', () => {
     await waitFor(() => expect(lower.contains(document.activeElement)).toBe(true));
   });
 
+  it('gives a text field its focus and text back when a dialog opened over it closes', async () => {
+    // A dialog that opens by itself (update notice, unmount prompt) while the user is typing.
+    function AutoOpened() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <input aria-label="Task name" defaultValue="" />
+          <button type="button" onClick={() => setOpen(true)}>
+            trigger
+          </button>
+          {open ? (
+            <DialogSurface labelledBy="auto-title" onEscape={() => setOpen(false)}>
+              <h2 id="auto-title">Update available</h2>
+              <button type="button">Later</button>
+            </DialogSurface>
+          ) : null}
+        </>
+      );
+    }
+    render(<AutoOpened />);
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Task name' });
+    field.focus();
+    fireEvent.change(field, { target: { value: 'half-typed' } });
+
+    // Open without moving focus off the field first, as a background event would.
+    fireEvent.click(screen.getByRole('button', { name: 'trigger' }));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    // Nothing is pre-selected, so keys typed at this moment cannot confirm anything.
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(field.value).toBe('half-typed');
+  });
+
   it('returns focus to the opener when it closes', async () => {
     render(<Harness />);
     const opener = screen.getByRole('button', { name: 'open' });

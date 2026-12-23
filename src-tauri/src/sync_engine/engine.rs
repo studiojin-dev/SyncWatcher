@@ -5063,6 +5063,66 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "BUG: an orphan symlink that points at the target root makes delete_orphan_paths \
+                run remove_dir_all on the whole target"]
+    async fn deleting_orphan_symlink_to_target_root_keeps_the_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        std::os::unix::fs::symlink(target.path(), target.path().join("everything"))?;
+        let engine = engine_for(&source, &target);
+
+        // The outcome is the assertion; the call itself may fail once the root is gone.
+        let _ = engine
+            .delete_orphan_paths(&[PathBuf::from("everything")])
+            .await;
+        assert!(
+            target.path().join("album/a.jpg").exists(),
+            "deleting a link to the target root must not empty the target"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: find_orphan_files lists an orphan symlink to a file with is_dir = true"]
+    async fn orphan_file_symlink_is_not_listed_as_a_directory() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "keep.txt", b"k", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "keep.txt", b"k", AUDIT_OLD_MTIME).await?;
+        std::os::unix::fs::symlink(target.path().join("keep.txt"), target.path().join("alias"))?;
+        let engine = engine_for(&source, &target);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        assert_eq!(orphans.len(), 1);
+        assert_eq!(orphans[0].path, PathBuf::from("alias"));
+        assert!(!orphans[0].is_dir, "a symlink to a file is not a directory");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: delete_orphan_paths skips a dangling symlink, so it can never be cleaned up"]
+    async fn dangling_orphan_symlink_can_be_deleted() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "keep.txt", b"k", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "keep.txt", b"k", AUDIT_OLD_MTIME).await?;
+        let dangling = target.path().join("dangling");
+        std::os::unix::fs::symlink(target.path().join("gone"), &dangling)?;
+        let engine = engine_for(&source, &target);
+
+        engine
+            .delete_orphan_paths(&[PathBuf::from("dangling")])
+            .await?;
+        assert!(
+            std::fs::symlink_metadata(&dangling).is_err(),
+            "a dangling orphan link should be removable"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn source_symlinks_are_not_followed_or_copied() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
