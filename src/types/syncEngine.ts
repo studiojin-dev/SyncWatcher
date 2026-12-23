@@ -268,3 +268,17 @@ export interface SyncSessionFinishedEvent {
   targetPreflight: TargetPreflightInfo | null;
   reason?: string;
 }
+
+/**
+ * 백엔드가 실제로 보내는 형태. Rust 구조체가 camelCase 로 직렬화되어
+ * 복사 수치는 filesCopied / bytesCopied 로 온다.
+ */
+export type SyncSessionFinishedEventPayload = Omit<
+  SyncSessionFinishedEvent,
+  'files_copied' | 'bytes_copied'
+> & {
+  files_copied?: number;
+  bytes_copied?: number;
+  filesCopied?: number;
+  bytesCopied?: number;
+};

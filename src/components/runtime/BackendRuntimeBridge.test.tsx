@@ -518,6 +518,46 @@ describe('BackendRuntimeBridge', () => {
     expect(storeState.appendSyncFileBatch).not.toHaveBeenCalled();
   });
 
+  it('reads the copied counts the backend sends in camelCase', async () => {
+    mockInvoke.mockResolvedValue({
+      watchingTasks: [],
+      syncingTasks: [],
+      queuedTasks: [],
+      dryRunningTasks: [],
+    });
+    storeState.syncSessions = new Map([
+      ['task-1', { status: 'running' }],
+    ]);
+
+    render(<BackendRuntimeBridge />);
+
+    await waitFor(() => {
+      expect(eventHandlers.has('sync-session-finished')).toBe(true);
+    });
+
+    // Shape of the Rust SyncSessionFinishedEvent (#[serde(rename_all = "camelCase")]).
+    act(() => {
+      eventHandlers.get('sync-session-finished')?.({
+        payload: {
+          taskId: 'task-1',
+          origin: 'manual',
+          status: 'completed',
+          filesCopied: 3,
+          bytesCopied: 4096,
+          errors: [],
+          conflictCount: 0,
+          hasPendingConflicts: false,
+          targetPreflight: null,
+        },
+      });
+    });
+
+    expect(storeState.completeSyncSession).toHaveBeenCalledWith(
+      'task-1',
+      expect.objectContaining({ files_copied: 3, bytes_copied: 4096 }),
+    );
+  });
+
   it('terminalizes manual sync sessions from sync-session-finished', async () => {
     mockInvoke.mockResolvedValue({
       watchingTasks: [],

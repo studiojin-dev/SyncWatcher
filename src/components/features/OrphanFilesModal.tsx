@@ -428,7 +428,7 @@ export default function OrphanFilesModal({
             </CardAnimation>
             <InlineDialogModal
                 opened={confirmDeleteOpen}
-                title={t('syncTasks.deleteTask', { defaultValue: 'Delete' })}
+                title={t('orphan.title', { defaultValue: 'Orphan Files' })}
                 message={t('orphan.confirmDelete', { count: selectedPaths.size, defaultValue: `Delete ${selectedPaths.size} selected items?` })}
                 actions={[
                     { key: 'cancel', label: t('common.cancel', { defaultValue: 'Cancel' }), tone: 'neutral' },

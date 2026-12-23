@@ -10,7 +10,7 @@
 
 | 영역 | 점검 전 | 점검 후 |
 | --- | --- | --- |
-| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 479개 통과 + 예상 실패 1개 |
+| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 480개 통과 + 예상 실패 1개 |
 | 프런트엔드 커버리지 (구문 / 분기 / 함수 / 줄) | 72.21% / 64.50% / 71.73% / 72.47% | 76.90% / 69.01% / 78.02% / 76.96% |
 | Rust 테스트 (`cargo test`) | 412개 통과 | 472개 통과 + `#[ignore]` 6개(결함 재현) |
 | `role="dialog"`를 가진 사용자 정의 대화상자 | 11개 중 1개 | 11개 중 11개 (소유자 디버그 창 제외) |
@@ -55,6 +55,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 | M12 | 버그 | `src/hooks/useSyncTaskStatus.ts:482,590` | 취소 여부를 오류 문자열에 `cancel`이 들어 있는지로 판별한다. `/Volumes/Archive/Cancelled Orders/a.pdf: Permission denied`처럼 경로에 cancel이 들어간 실제 실패가 "취소됨"으로 표시된다. | 제안. 백엔드가 종료 사유를 구조화해 보내도록(`SyncSessionFinishedEvent.status`는 이미 있음) 바꾸는 것이 맞아 프런트만 고치지 않았다. 재현: `useSyncTaskStatus.sessions.test.ts`의 `it.fails('does not report a failure as cancelled ...')` |
 | M13 | 오류 경로 | `src/hooks/useExclusionSets.ts:296-339`, `src/locales/*/translation.json`의 `errors.diskFull`, `errors.permissionDenied`, `errors.smbDisconnected`, `errors.fileNotFound`, `errors.networkError` | 제외 세트 생성·수정·삭제가 실패하면 화면만 조용히 되돌아가고 알림이 없다. 또 디스크 가득·권한 없음·SMB 끊김용 번역 키가 있지만 어디서도 쓰지 않아, 이런 오류는 OS 원문(`No space left on device (os error 28)`)이 그대로 표시된다. | 제안. 실패 시 토스트 표시, 백엔드 오류 종류를 번역 키로 매핑. 롤백 동작 자체는 `useExclusionSets.mutations.test.ts`로 고정 |
 | M14 | 번역(날짜) | `src/components/features/ConflictReviewWindow.tsx:71`, `ConflictSessionListPanel.tsx:13`, `TaskLogsModal.tsx:210`, `src/views/RecurringSchedulesView.tsx:67,80`, `BackendRuntimeBridge.tsx:195` 외 | 날짜·시각이 `toLocaleString()`/`Intl.DateTimeFormat(undefined)`로 시스템 로캘을 따른다. 앱 언어를 일본어로 두고 시스템이 영어면 일본어 문장 안에 `12/23/2026, 3:04 PM`이 섞인다. | 제안. `i18n.language`를 로캘로 넘기는 공용 포매터. 의도(시스템 설정 우선)일 수 있어 결정이 필요 |
+| M15 | 버그 | `src/components/runtime/BackendRuntimeBridge.tsx:280-295`, `src-tauri/src/lib.rs:709-723` | 수동 동기화가 끝나면 결과 화면의 "복사한 파일"이 비고 "복사한 용량"이 `NaN undefined`로 나온다. 백엔드 완료 이벤트는 `filesCopied`/`bytesCopied`(camelCase)로 보내는데 프런트는 `files_copied`/`bytes_copied`로 읽었다. 실제 앱 실행에서 확인(8.5). | 수정함. 프런트가 두 이름을 모두 받는다. 테스트: `BackendRuntimeBridge.test.tsx` "reads the copied counts the backend sends in camelCase" |
 | R3 | 버그 | `src-tauri/src/sync_engine/engine.rs:2028-2052` `copy_file_chunked` (`set_permissions` 2048-2052) | 읽기 전용(0o444) 소스 파일은 권한까지 복사되므로, 이후 그 파일이 바뀌면 대상 열기에서 `Permission denied (os error 13)`로 매번 실패한다. | 제안. 열기 전에 대상에 소유자 쓰기 권한을 주거나 R2의 임시 파일 방식으로 해결. 재현(`#[ignore]`): `read_only_source_file_can_be_updated_on_later_sync` |
 | R4 | 동작 | `src-tauri/src/lib.rs:6764-6791` 감시 콜백 | 감시 콜백이 이벤트 경로를 보지 않고 항상 동기화를 대기열에 넣는다. `.DS_Store`나 제외 패턴에 해당하는 변경만 있어도 동기화가 한 번 돈다. 복사 대상에서는 제외되므로 데이터 문제는 아니고 불필요한 실행이다. 코드 읽기로 확인했고 실제 FSEvents로 재현하지는 않았다. | 제안. 콜백에서 시스템 메타데이터·제외 패턴만으로 이뤄진 버스트를 걸러낸다 |
 | R5 | 오류 경로 | `src-tauri/src/sync_engine/types.rs:93` `SyncErrorKind` (`CopyFailed`, `VerificationFailed`, `Other`) | 디스크 가득·권한 없음·볼륨 분리가 모두 `CopyFailed`와 OS 원문으로만 보고된다. 디스크 가득을 구분하지 않으므로 실행을 멈추는 분기도 없다. 프런트의 `errors.diskFull` 등 번역 키가 쓰이지 않는 원인이다(M13). | 제안. `io::ErrorKind::StorageFull`/`PermissionDenied`/`NotFound`를 오류 종류로 분류하고 디스크 가득이면 실행 중단 |
@@ -75,6 +76,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 | L10 | 테스트 | `src/utils/formatBytes.ts:17` | 0과 1 사이 값이나 음수가 들어오면 단위 인덱스가 음수가 돼 `"0.5 undefined"`가 나온다. 현재 호출부는 정수 바이트만 넘긴다. | 제안 |
 | L11 | 코드 | `src/App.css`, `src/components/ui/ErrorModal.tsx` | 어디서도 import하지 않는 파일(검색으로 확인). `App.css`에는 `outline: none` 규칙이 있어 접근성 점검에서 잡히지만 실제로는 적용되지 않는다. | 제안(삭제) |
 | L12 | 문서 | `README.md`/`README.ko.md` 요구 사항 | `Node.js ^20.19.0 \|\| >=22.12.0`, `pnpm 10+`로 적혀 있으나 `package.json`은 `node >=22.13.0`, `pnpm@11.20.0`. | 제안. 3.4 참고 |
+| L13 | 문구 | `src/components/features/OrphanFilesModal.tsx:431` | 삭제 후보 파일을 지울 때 뜨는 확인 창의 제목이 "작업 삭제"(`syncTasks.deleteTask`)였다. 파일을 지우는 중인데 작업이 지워지는 것처럼 읽힌다. 실제 앱 실행에서 확인(8.5). | 수정함. 제목을 `orphan.title`로 바꿈 |
 | R6 | 버그(진행률) | `src-tauri/src/sync_engine/engine.rs:993-1003` (다중 소스 `total_files`/`total_bytes` 합계) | 다중 소스에서 내용이 같은 중복 파일을 뺀 뒤에도 합계에 남아, 비교 단계 진행률이 3개 중 2개에서 끝난다(재현 테스트 출력 `left: 2, right: 3`). | 제안. 재현(`#[ignore]`): `multi_source_duplicate_compare_progress_reaches_total` |
 | R7 | 방어적 수정 | `src-tauri/src/watcher.rs:262-265` `run_debounce_loop` 타임아웃 분기 | 감시를 끄는 짧은 정리 구간(취소 신호와 감시자 해제 사이)에 디바운스 대기 중이던 이벤트가 한 번 더 전달될 수 있었다. 감시자가 해제되면 루프는 원래도 전달 없이 끝나므로 실제 창은 좁다. | 수정함(전달 전에 취소 여부 확인). 켜져 있는 감시자의 이벤트는 영향이 없다. 테스트: `cancel_during_debounce_window_drops_pending_events` (수정 전 실패, 지금 통과). 별개로, 동기화 도중 감시가 재시작되면 그 사이 변경이 다시 걸리지 않을 수 있다(`src-tauri/src/lib.rs:5117-5126`이 실행 중·대기 중인 작업의 초기 동기화를 건너뜀). 이번 변경 이전부터 있던 틈이라 제안으로만 남긴다. |
 | R8 | 동작 | `src-tauri/src/watcher.rs:66-103` `start_watching_paths` (기존 감시 중지 66-69, 새 경로 `watch` 100-103) | 감시 재시작 때 새 경로 검증 전에 기존 감시를 멈춘다. 새 경로 중 하나라도 없으면 그 작업은 감시되지 않는 상태로 남는다. | 제안. 새 감시자를 먼저 만들고 교체. 현재 동작은 `failed_restart_with_missing_extra_source_leaves_task_unwatched`로 고정 |
@@ -142,7 +144,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 | 모듈 | 전 (구문 / 분기) | 후 (구문 / 분기) | 추가한 테스트 |
 | --- | --- | --- | --- |
-| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 4개에 137개(예상 실패 1개 포함) |
+| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 5개에 138개(예상 실패 1개 포함) |
 | `src/hooks/useSyncTaskStatus.ts` (진행률·세션 집계) | 58.2 / 41.8 | 99.0 / 89.1 | `useSyncTaskStatus.sessions.test.ts` (23) |
 | `src/hooks/useExclusionSets.ts` | 57.6 / 41.4 | 94.9 / 75.9 | `useExclusionSets.mutations.test.ts` (10) |
 | `src/context/DistributionContext.tsx` | 17.2 / 0.0 | 96.5 / 75.0 | `DistributionContext.test.tsx` (10, `distributionPolicy`·`pathAccess` 포함) |
@@ -151,7 +153,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 | `src/components/settings/ExclusionSetsManager.tsx` | 측정 안 됨(테스트 없음) | 100 / 87.5 | `ExclusionSetsManager.test.tsx` (6) |
 | `src/components/ui/*` | 70.2 / 61.4 | 79.2 / 72.1 | `DialogSurface.test.tsx` (9), `Toast.test.tsx` (8), `ConfirmModals.a11y.test.tsx` (7) |
 | `src/locales/*` | 검사 없음 | 키·변수·미번역 상시 검사 | `locales.parity.test.ts` (26) |
-| 기존 파일에 추가 | | | `SyncResultView.test.tsx` (+3), `VolumeCard.test.tsx` (+2), `useSettings.test.tsx` (+1), `SyncTasksView.actions.test.tsx` (+1) |
+| 기존 파일에 추가 | | | `SyncResultView.test.tsx` (+3), `VolumeCard.test.tsx` (+2), `useSettings.test.tsx` (+1), `SyncTasksView.actions.test.tsx` (+1), `BackendRuntimeBridge.test.tsx` (+1) |
 
 전체 수치는 마지막 커밋 기준으로 다시 잰 값이다. 모듈별 수치는 검토 후 수정(토스트·대화상자·M1 테스트) 직전에 잰 값이라 소수점 단위로 다를 수 있다.
 
@@ -237,15 +239,15 @@ Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1, R
 | --- | --- | --- |
 | 타입 검사 | `npx tsc --noEmit` | 오류 0 |
 | Lint | `npx eslint . --ext .ts,.tsx` (`lint:check`) | 오류 0, 경고 0 |
-| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  479 passed \| 1 expected fail (480)` |
+| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  480 passed \| 1 expected fail (481)` |
 | 프런트엔드 커버리지 | `npx vitest --coverage --run` | 구문 76.90% (3477/4521), 분기 69.01% (2165/3137), 함수 78.02% (845/1083), 줄 76.96% (3375/4385) |
 | Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 472 passed; 0 failed; 6 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 6개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
 | 로캘 대조 | 일회용 스크립트 + `locales.parity.test.ts` | 누락 0, 변수 불일치 0, 중복 0 |
 
 하지 못한 검증:
 
-- 실제 앱 창(WKWebView)에서의 조작과 VoiceOver 낭독. 번들은 빌드해 격리된 설정으로 실행까지 했지만, 창을 조작할 권한을 얻지 못해 화면 확인은 브라우저에서 했다(8절).
-- R1·R2를 실행 중인 앱에서 재현하는 것. 같은 이유로 하지 못했고 엔진 수준의 재현 테스트만 있다(8.4).
+- VoiceOver 낭독, 그리고 실제 앱 창에서의 Tab 순서. 창을 백그라운드로 조작해 Tab 입력의 결과를 화면으로 확인하지 못했다(8.5).
+- R2를 실행 중인 앱에서 재현하는 것. 두 번 시도했지만 내장 SSD에서 복사가 취소보다 먼저 끝났다(8.4). 엔진 수준의 재현 테스트는 있다.
 - `verify.sh`. `/tmp/sync-test`를 `rm -rf`하므로 실행하지 않았다.
 - Rust 커버리지 수치. `cargo-llvm-cov`/`tarpaulin`이 설치돼 있지 않고 도구 추가는 범위 밖이라, Rust 쪽은 코드와 기존 테스트를 읽어 빈틈을 정리했다.
 - 새 es/ja/zh/zh-TW 번역의 원어민 검수.
@@ -331,13 +333,13 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 
 ### 8.2 확인 방법의 한계
 
-실행한 앱 창을 조작하는 권한 요청이 거부돼 실제 창(WKWebView)은 조작하지 못했다. 대신 같은 프런트엔드 코드를 Vite 개발 서버로 띄우고, 백엔드 호출(`invoke`)만 `@tauri-apps/api/mocks`로 대체해 Chromium에서 실제 키보드 입력으로 확인했다. 점검용 진입 파일은 커밋하지 않았다. 따라서 아래 결과는 다음을 보장하지 않는다.
+앱 창을 조작하는 권한이 처음에는 없어, 먼저 같은 프런트엔드 코드를 Vite 개발 서버로 띄우고, 백엔드 호출(`invoke`)만 `@tauri-apps/api/mocks`로 대체해 Chromium에서 실제 키보드 입력으로 확인했다(8.3). 점검용 진입 파일은 커밋하지 않았다. 이후 권한을 받아 실제 앱 창에서도 확인했다(8.5). 8.3의 결과만으로는 다음이 보장되지 않는다.
 
 - WKWebView 고유 동작(Tab이 버튼에 멈추는지는 macOS의 키보드 탐색 설정에 따라 다르다)
 - VoiceOver가 실제로 읽는 내용
 - 백엔드와 연결된 동작(실제 동기화, 파일 선택 창, 알림)
 
-### 8.3 화면별 결과
+### 8.3 화면별 결과 (브라우저, 백엔드 모킹)
 
 대화상자 10개 중 6개를 열어 확인했다. 나머지 4개는 백엔드 이벤트나 상태가 있어야 열려 모킹 환경에서 띄우지 못했다.
 
@@ -376,23 +378,43 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 | Low | 충돌 검토 창 머리말의 대기 건수가 영어 고정이었다. | 수정. 기존 키 `conflict.sessionPending` 사용 |
 | Low | 예약 실행 화면에서 작업마다 "전체 주기 활성화" 이름의 버튼이 두 개 나온다(켜기·끄기 구분이 이름에 없음). | 수정 안 함. 기존 동작, 제안 |
 
-### 8.4 R1·R2 재현
+### 8.4 R1·R2 재현 (실제 앱)
 
-실행 중인 앱에서의 재현은 하지 못했다(8.2의 권한 문제). 앱을 조작할 수 있을 때 따라 할 절차와, 엔진 테스트로 확인된 결과는 다음과 같다. 폴더는 모두 임시 디렉터리로 만든다.
+임시 디렉터리로 만든 소스·대상 두 쌍을 작업으로 등록하고 점검용 앱에서 직접 조작했다.
 
-R1 (Orphan 정리가 링크 대상을 삭제):
+R1 (Orphan 정리가 링크 대상을 삭제): 재현됨.
 
-1. 임시 소스와 대상에 같은 `album/a.jpg`를 둔다.
-2. 대상에 `shortcut` → 대상의 `album` 심볼릭 링크를 만든다.
-3. 그 소스·대상으로 작업을 만들고 "삭제 후보 파일"을 연다. `shortcut`이 폴더로 표시된다.
-4. `shortcut`만 선택해 삭제한다.
-5. 기대: 링크만 사라진다. 실제(엔진 테스트): 대상의 `album/a.jpg`가 삭제된다.
+1. 임시 소스와 대상에 같은 `album/a.jpg`와 `keep.txt`를 두고, 대상에 `shortcut` → 대상의 `album` 심볼릭 링크를 만들었다.
+2. 작업의 "삭제 후보 파일"을 열었다. 목록에 `shortcut` 한 건이 폴더 아이콘으로 나왔다.
+3. `shortcut`만 선택해 삭제하고 확인했다.
+4. 결과: 대상의 실제 `album` 폴더와 그 안의 `a.jpg`가 사라졌다. 링크 `shortcut`은 그대로 남아(끊어진 링크) 목록에도 계속 표시됐다. 소스의 `album/a.jpg`와 대상의 `keep.txt`는 그대로였다.
+5. 사용자가 겪는 결과: 지우려던 링크는 남고, 정상적으로 동기화돼 있던 백업 폴더가 사라진다. 다음 동기화가 다시 복사하므로 소스가 남아 있으면 복구되지만, 소스(예: 이미 포맷한 카드)가 없으면 복구할 수 없다.
 
-R2 (중단된 복사가 잘린 파일을 남김):
+R2 (중단된 복사가 잘린 파일을 남김): 앱에서는 재현하지 못함.
 
-1. 임시 소스에 수 GB 파일 하나를 둔다.
-2. 동기화를 시작하고 복사 도중 취소한다.
-3. 대상에 잘린 파일이 남는다.
-4. 다시 동기화한다.
-5. 기대: 파일이 완성된다. 실제(엔진 테스트): 대상이 더 새로운 충돌로 분류돼 복사되지 않고, 4 MiB 중 1 MiB에서 멈춘 채 남는다.
+1. 임시 소스에 6 GB 파일을 두고 동기화를 시작했다. 약 10초 만에 복사가 끝나 취소 버튼을 누르기 전에 100%가 됐다.
+2. 40 GB 파일로 다시 시도했다. 복사는 약 1분 걸렸지만, 창이 다른 Space에 있는 동안 취소 확인 창이 캡처에 그려지지 않아 버튼을 제때 누르지 못했고 복사가 끝까지 진행됐다.
+3. 느린 대상(외장 디스크나 네트워크 볼륨)에서는 쉽게 재현될 것으로 보이지만 확인하지 않았다. 엔진 테스트 `interrupted_copy_is_recopied_on_next_run`은 실제 복사를 중간에 끊어 이 결과를 보인다(4 MiB 중 1 MiB에서 멈춘 채 남음).
+
+### 8.5 실제 앱 창에서 확인한 것
+
+점검용 번들을 임시 설정 폴더로 실행하고 창을 백그라운드로 조작했다(사용자의 화면을 가져오지 않는 방식). 이 방식의 한계로, Tab·Shift+Tab 입력은 화면에 변화가 보이지 않아 실제 창에서의 Tab 순서는 확인하지 못했다. 창이 다른 Space에 있을 때는 화면 갱신이 멈춰 일부 대화상자가 캡처에 그려지지 않았다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 첫 실행 안내 창 | 확인함. 열려 있는 동안 macOS 접근성 트리에 대화상자 내용(제목, 본문, 버튼 2개)만 노출되고 뒤 화면의 버튼은 노출되지 않는다. Esc로 닫힘 |
+| 삭제 후보 삭제 확인, 작업 삭제 확인 | 확인함. 접근성 트리에 취소·확인 버튼만 노출 |
+| 라이선스 창 | 확인함. 접근성 트리에 닫기 버튼(이름 "Close"), 이름 있는 키 입력란, 취소·활성화 버튼만 노출. Esc로 닫힘 |
+| 동기화 시작 확인, 취소 확인 | 일부 확인. 클릭과 Esc에는 반응했지만 창이 다른 Space에 있어 패널이 캡처에 그려지지 않았다. 같은 구성요소가 브라우저에서는 정상 표시됐다(8.3) |
+| 삭제 후보 검색 입력 | 확인함. 접근성 트리에 검색 필드로, 이름("Search path...")과 함께 노출 |
+| 토스트 닫기 버튼 | 확인함. 접근성 트리에 "Dismiss notification" 이름으로 노출 |
+| 진행 화면 | 확인함. 복사 중 진행률과 현재 파일이 갱신됨 |
+| 결과 화면의 수치 | 문제. "복사한 파일"이 비고 "복사한 용량"이 `NaN undefined` → 수정(M15) |
+| 삭제 후보 삭제 확인 창의 제목 | 문제. "작업 삭제"로 표시 → 수정(L13) |
+
+실제 앱에서 본 것 중 고치지 않은 것:
+
+- 복사가 100%가 된 뒤에도 한동안 "복사 중"으로 표시된다(40 GB에서 수십 초). 그 사이 무엇을 하는지 화면에 나오지 않는다.
+- 파일 하나가 실패한 실행의 상태 배지가 "완료"(초록)로 나온다. 오류 수는 1로 따로 표시된다.
+- 업데이트 창, 자동 unmount 확인 창, 검증 오류 창은 띄울 조건을 만들지 못해 실제 앱에서도 확인하지 못했다.
 

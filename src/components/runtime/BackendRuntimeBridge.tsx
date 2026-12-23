@@ -19,7 +19,7 @@ import {
     DryRunDiffBatchEvent,
     DryRunProgressEvent,
     SyncProgressEvent,
-    SyncSessionFinishedEvent,
+    SyncSessionFinishedEventPayload,
     isTerminalDryRunSessionStatus,
     isTerminalSyncSessionStatus,
 } from '../../types/syncEngine';
@@ -278,7 +278,7 @@ function BackendRuntimeBridge({
             store.appendDryRunDiffBatch(taskId, event.payload);
         });
 
-        const unlistenSyncSessionFinished = listen<SyncSessionFinishedEvent>(
+        const unlistenSyncSessionFinished = listen<SyncSessionFinishedEventPayload>(
             'sync-session-finished',
             (event) => {
                 const { taskId, origin } = event.payload;
@@ -291,7 +291,14 @@ function BackendRuntimeBridge({
                 if (!currentSession || isTerminalSyncSessionStatus(currentSession.status)) {
                     return;
                 }
-                store.completeSyncSession(taskId, event.payload);
+                // 수치 필드 이름이 백엔드(camelCase)와 달라 그대로 넘기면 undefined 가 되어
+                // 결과 화면에 "NaN undefined" 가 나온다. 두 이름을 모두 받는다.
+                const { filesCopied, bytesCopied, ...payload } = event.payload;
+                store.completeSyncSession(taskId, {
+                    ...payload,
+                    files_copied: payload.files_copied ?? filesCopied ?? 0,
+                    bytes_copied: payload.bytes_copied ?? bytesCopied ?? 0,
+                });
             },
         );
 
