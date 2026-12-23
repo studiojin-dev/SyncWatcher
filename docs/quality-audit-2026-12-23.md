@@ -3,7 +3,7 @@
 빠진 테스트, 접근성, 번역 세 영역을 점검하고 명확한 누락을 고친 기록이다.
 
 - 기준 커밋: `61a4f9c65b120268a3359fa6225d89b8d0e850b8` (`origin/main`, 점검 시작 시 worktree 브랜치와 동일해 리셋 불필요)
-- 작업 브랜치: `refs/heads/worktree-quality-tests-a11y-l10n-7809f2` (강제 푸시 없이 push하고 `main` 대상 PR을 열었다. merge는 하지 않음)
+- 작업 브랜치: `refs/heads/worktree-quality-tests-a11y-l10n-7809f2` (이 보고서를 포함해 push하고 `main` 대상 PR로 올린다. merge는 하지 않음)
 - 의존성 추가 없음. 서명·인증서·스토어 메타데이터·`Cargo.toml`·설정 JSON 변경 없음.
 
 ## 1. 요약
@@ -48,7 +48,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 | M5 | 접근성 | `src/components/ui/StartupProgressOverlay.tsx:62`, `features/SyncResultView.tsx:244`, `features/DryRunResultView.tsx:248`, `features/UpdateChecker.tsx:375`, `src/components/VolumeCard.tsx:62` | 진행 막대가 색칠한 `div`라 보조기술에 진행률이 전달되지 않았다. 동기화 완료·실패 상태 배지와 실패 사유도 알림이 없었다. | 수정함. `role="progressbar"`(+`aria-valuenow`/`aria-valuetext`), 볼륨 사용량은 `role="meter"`(용량을 모르는 네트워크 볼륨은 값 없는 `role="img"`), 상태 배지 `role="status"`, 실패 사유 `role="alert"` |
 | M6 | 접근성 | `src/index.css:128`, `features/LicenseActivation.tsx:354`, `features/OrphanFilesModal.tsx:408` | `outline: none`에 대체 표시가 배경색 변화(1.23:1)뿐이라 키보드 사용자가 어느 입력란에 있는지 보기 어려웠다. | 수정함. `:focus-visible`에 3px 외곽선(`--accent-main-text`, 흰 배경 대비 6.77:1, 어두운 배경 8.25:1) |
 | M7 | 접근성 | `src/views/sync-tasks/SyncTaskList.tsx:100`, `src/views/ActivityLogView.tsx:101` | "Watching for changes..." 같은 작업 상태 문구가 `opacity-50`이라 대비 2.61:1(밝은 테마), 2.91:1(어두운 테마)로 AA 4.5:1에 못 미쳤다. | 수정함. 불투명도 제거(10.37:1 / 8.13:1). 색 값은 바꾸지 않음 |
-| M8 | 접근성 | `src/index.css`, `src/components/ui/Animations.tsx`, `Toast.tsx` | "동작 줄이기"를 켠 사용자에게도 페이지 전환·카드 등장·토스트 슬라이드와 `animate-pulse`가 그대로 재생됐다. 기존 대응은 피자 애니메이션 한 곳뿐. | 수정함. 전역 `@media (prefers-reduced-motion: reduce)` 규칙과 `MotionConfig reducedMotion="user"`(`src/App.tsx:1081`). 실제 앱 창에서의 확인은 하지 못함(5절) |
+| M8 | 접근성 | `src/index.css`, `src/components/ui/Animations.tsx`, `Toast.tsx` | "동작 줄이기"를 켠 사용자에게도 페이지 전환·카드 등장·토스트 슬라이드와 `animate-pulse`가 그대로 재생됐다. 기존 대응은 피자 애니메이션 한 곳뿐. | 수정함. 전역 `@media (prefers-reduced-motion: reduce)` 규칙과 `MotionConfig reducedMotion="user"`(`src/App.tsx:1083` 주 창, `:1064` 충돌 검토 창). 실제 앱 창에서의 확인은 하지 못함(5절) |
 | M9 | 접근성 | `src/components/settings/ExclusionSetsManager.tsx:81,84`, `src/components/ui/Toast.tsx:164` | 이름 없는 아이콘 버튼(저장·취소·닫기). 스크린 리더가 "버튼"으로만 읽는다. | 수정함 |
 | M10 | 접근성 | `src/views/sync-tasks/SyncTaskList.tsx:186-215` | 체크섬·감시·자동 unmount 배지가 색과 점선 테두리로만 켜짐/꺼짐을 구분하고 영어 `title`만 있었다. | 수정함. `role="img"`와 "감시 모드: 켜짐" 형태의 이름 부여(`common.on`/`common.off`) |
 | M11 | 접근성 | `src/context/SettingsContext.tsx:234`, `index.html:2` | 앱 언어를 바꿔도 `<html lang="en">`이 그대로라 스크린 리더가 한국어·일본어 문장을 영어 발음 규칙으로 읽고, CJK 글꼴 선택도 영어 기준이었다. | 수정함. 언어 변경 시 `lang` 갱신. 테스트: `useSettings.test.tsx` |
@@ -177,7 +177,7 @@ Rust 커버리지 도구(`cargo-llvm-cov`, `tarpaulin`)가 설치돼 있지 않�
 | 테스트 수 | 전 | 후 |
 | --- | --- | --- |
 | 통과 | 412 | 472 |
-| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 5 |
+| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 6 |
 
 | 영역 | 파일 | 기존에 덮던 것 | 추가한 테스트 | 남은 빈틈(제안) |
 | --- | --- | --- | --- | --- |
@@ -291,4 +291,16 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 | Low | 보고서 수치 불일치(쓰이지 않는 `help.*` 키 19→21, M3의 키 수 표현, R2 줄 범위, R4의 위치). R1에 영향 범위가 대상 폴더 안으로 한정된다는 설명이 없었다. | 수정 |
 | Low | zh-TW·ja 새 문구의 용어가 기존과 일부 다르다(開啟/打開, 転送元/ソース). | 수정 안 함. 해당 로캘 파일이 원래 두 표현을 섞어 쓰고 있어 3.3의 사람 판단 항목으로 둠 |
 | Low | 권한 기반 테스트는 root로 돌리면 결과가 뒤집힌다. 감시자 테스트 일부는 시간 여유(60~240 ms)에 의존한다. 번역 대조 테스트는 문자열 전체가 같을 때만 잡는다. 컴포넌트 테스트는 `t`를 모킹해 잘못된 키를 잡지 못한다. | 수정 안 함. 알려진 한계로 기록 |
+
+### 2회차
+
+1회차 수정 커밋과 전체 diff, 보고서를 새 리뷰어가 다시 봤다. High·Medium은 없었다.
+
+| 심각도 | 발견 | 조치 |
+| --- | --- | --- |
+| Low | 토스트의 숨은 `status`/`alert` 리전은 기본이 `aria-atomic="true"`라, 토스트가 쌓이면 앞선 문구까지 다시 읽힐 수 있었다(추정). | 수정. `aria-atomic="false"`로 두고 역할과 중복되는 `aria-live`를 뺌 |
+| Low | 보고서 4.2 표의 `#[ignore]` 수(5)와 `MotionConfig` 줄 번호가 1회차 수정 뒤의 코드와 맞지 않았다. | 수정 |
+| Low | QUEUED 배지, 로그 로딩, 업데이트 설치 중 표시는 내용과 함께 삽입되는 `role="status"`라 스크린 리더가 읽지 않을 수 있다(추정). | 수정 안 함. 실제 VoiceOver 확인이 필요해 제안으로 남김 |
+| Low | 대화상자 배경을 클릭해 포커스가 `body`로 간 뒤의 Shift+Tab은 따로 처리하지 않는다(추정, 기존 `SyncTaskFormModal`도 같음). | 수정 안 함. 실행 중인 앱에서 확인 후 판단 |
+| Low | 제외 세트 화면의 패턴 문법 도움말이 번역 키로 바뀌면서 `*`, `**` 등의 `<code>` 서식이 사라졌다. | 수정 안 함. 문구는 그대로이고 모양만 달라짐. `<Trans>`로 되살릴 수 있음 |
 

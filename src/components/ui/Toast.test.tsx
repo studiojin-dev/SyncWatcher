@@ -55,8 +55,9 @@ describe('ToastProvider', () => {
 
     const polite = screen.getByRole('status');
     const assertive = screen.getByRole('alert');
-    expect(polite).toHaveAttribute('aria-live', 'polite');
-    expect(assertive).toHaveAttribute('aria-live', 'assertive');
+    // Only the newly added message should be read when toasts stack up.
+    expect(polite).toHaveAttribute('aria-atomic', 'false');
+    expect(assertive).toHaveAttribute('aria-atomic', 'false');
     expect(polite).toBeEmptyDOMElement();
     expect(assertive).toBeEmptyDOMElement();
     expect(screen.getByRole('region', { name: 'Notifications' })).toBeEmptyDOMElement();
