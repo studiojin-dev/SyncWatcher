@@ -1833,15 +1833,20 @@ impl SyncEngine {
             Some(mapped) => mapped.contains(path),
             None => source_paths.contains(path),
         };
-        let mut orphans: Vec<OrphanFile> = target_files
-            .iter()
-            .filter(|meta| !is_expected(&meta.path))
-            .map(|meta| OrphanFile {
+        let mut orphans: Vec<OrphanFile> = Vec::new();
+        for meta in target_files.iter().filter(|meta| !is_expected(&meta.path)) {
+            // 일반 파일이 아니라고 폴더인 것은 아니다. 심볼릭 링크는 폴더로 표시하지 않는다.
+            let is_dir = !meta.is_file
+                && tokio::fs::symlink_metadata(target_canonical.join(&meta.path))
+                    .await
+                    .map(|entry| entry.is_dir())
+                    .unwrap_or(false);
+            orphans.push(OrphanFile {
                 path: meta.path.clone(),
                 size: if meta.is_file { meta.size } else { 0 },
-                is_dir: !meta.is_file,
-            })
-            .collect();
+                is_dir,
+            });
+        }
 
         orphans.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(orphans)
@@ -1886,38 +1891,49 @@ impl SyncEngine {
             .await
             .with_context(|| format!("Failed to canonicalize target: {:?}", self.target))?;
 
+        // 지울 경로는 대상 루트에서 한 단계씩 다시 조립한다. 경로를 canonicalize 하면 링크가
+        // 가리키는 곳이 지워지므로, 링크는 따라가지 않고 링크 자체만 지운다 (ADR-0042).
         let mut canonical_targets: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut skipped_count = 0usize;
 
-        for relative in relative_paths {
+        'paths: for relative in relative_paths {
             if relative.is_absolute() {
                 skipped_count += 1;
                 continue;
             }
-            if relative
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-            {
+
+            let mut parts = Vec::new();
+            for component in relative.components() {
+                match component {
+                    Component::Normal(part) => parts.push(part),
+                    Component::CurDir => {}
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                        skipped_count += 1;
+                        continue 'paths;
+                    }
+                }
+            }
+            // 빈 경로나 "." 은 대상 루트 자체다. 루트는 삭제 대상이 아니다.
+            let Some((name, parents)) = parts.split_last() else {
                 skipped_count += 1;
                 continue;
+            };
+
+            let mut full_path = target_canonical.clone();
+            for part in parents {
+                full_path.push(part);
+                // 중간 단계가 링크이거나 실제 폴더가 아니면 그 너머는 건드리지 않는다.
+                match tokio::fs::symlink_metadata(&full_path).await {
+                    Ok(meta) if meta.is_dir() => {}
+                    _ => {
+                        skipped_count += 1;
+                        continue 'paths;
+                    }
+                }
             }
+            full_path.push(name);
 
-            let full_path = target_canonical.join(relative);
-            if !full_path.exists() {
-                skipped_count += 1;
-                continue;
-            }
-
-            let canonical = tokio::fs::canonicalize(&full_path)
-                .await
-                .with_context(|| format!("Failed to canonicalize orphan path: {:?}", full_path))?;
-
-            if !canonical.starts_with(&target_canonical) {
-                skipped_count += 1;
-                continue;
-            }
-
-            canonical_targets.push((relative.clone(), canonical));
+            canonical_targets.push((relative.clone(), full_path));
         }
 
         canonical_targets.sort_by(|a, b| a.0.components().count().cmp(&b.0.components().count()));
@@ -4298,7 +4314,10 @@ mod tests {
     }
 
     fn mtime_secs(path: &Path) -> Result<i64> {
-        Ok(filetime::FileTime::from_last_modification_time(&std::fs::metadata(path)?).unix_seconds())
+        Ok(
+            filetime::FileTime::from_last_modification_time(&std::fs::metadata(path)?)
+                .unix_seconds(),
+        )
     }
 
     async fn write_pinned(root: &Path, relative: &str, content: &[u8], secs: i64) -> Result<()> {
@@ -4357,7 +4376,10 @@ mod tests {
                 mtime_secs(&target.path().join("nested/deep/b.bin"))?,
                 AUDIT_OLD_MTIME + 10
             );
-            assert_eq!(fs::metadata(target.path().join("empty.dat")).await?.len(), 0);
+            assert_eq!(
+                fs::metadata(target.path().join("empty.dat")).await?.len(),
+                0
+            );
 
             let (plan, conflicts) = engine
                 .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
@@ -4403,7 +4425,10 @@ mod tests {
             .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
             .await?;
         assert_eq!(result.files_copied, 1);
-        assert_eq!(fs::read(target.path().join("x.bin")).await?, b"source-bytes");
+        assert_eq!(
+            fs::read(target.path().join("x.bin")).await?,
+            b"source-bytes"
+        );
         Ok(())
     }
 
@@ -4840,7 +4865,13 @@ mod tests {
     async fn verify_after_copy_keeps_intact_copies_with_source_mtime_and_mode() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        write_pinned(source.path(), "raw/DSC1.ARW", &[3u8; 70_000], AUDIT_OLD_MTIME).await?;
+        write_pinned(
+            source.path(),
+            "raw/DSC1.ARW",
+            &[3u8; 70_000],
+            AUDIT_OLD_MTIME,
+        )
+        .await?;
         std::fs::set_permissions(
             source.path().join("raw/DSC1.ARW"),
             std::fs::Permissions::from_mode(0o640),
@@ -4989,8 +5020,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: delete_orphan_paths canonicalizes the orphan path, so deleting an orphan \
-                symlink removes the file it points to (inside the target) and leaves the link"]
     async fn deleting_orphan_symlink_removes_link_not_its_target() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5019,8 +5048,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: an orphan symlink to a directory inside the target makes delete_orphan_paths \
-                run remove_dir_all on the real (in-sync) directory"]
     async fn deleting_orphan_directory_symlink_keeps_the_real_directory() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5045,8 +5072,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: find_orphan_files lists an orphan symlink to a directory with is_dir = true, \
-                so the UI presents the link as a folder"]
     async fn orphan_directory_symlink_is_not_listed_as_a_directory() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5063,8 +5088,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: an orphan symlink that points at the target root makes delete_orphan_paths \
-                run remove_dir_all on the whole target"]
     async fn deleting_orphan_symlink_to_target_root_keeps_the_target() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5085,7 +5108,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: find_orphan_files lists an orphan symlink to a file with is_dir = true"]
     async fn orphan_file_symlink_is_not_listed_as_a_directory() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5102,7 +5124,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: delete_orphan_paths skips a dangling symlink, so it can never be cleaned up"]
     async fn dangling_orphan_symlink_can_be_deleted() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5119,6 +5140,90 @@ mod tests {
             std::fs::symlink_metadata(&dangling).is_err(),
             "a dangling orphan link should be removable"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn deleting_orphan_symlink_counts_one_file_and_keeps_outside_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let outside = TempDir::new()?;
+        fs::write(outside.path().join("victim.txt"), b"must survive").await?;
+        let escape = target.path().join("escape");
+        std::os::unix::fs::symlink(outside.path(), &escape)?;
+        let engine = engine_for(&source, &target);
+
+        let result = engine
+            .delete_orphan_paths(&[PathBuf::from("escape")])
+            .await?;
+
+        assert_eq!(result.deleted_files_count, 1);
+        assert_eq!(result.deleted_dirs_count, 0);
+        assert_eq!(result.skipped_count, 0);
+        assert!(result.failures.is_empty());
+        assert!(std::fs::symlink_metadata(&escape).is_err());
+        assert_eq!(
+            fs::read(outside.path().join("victim.txt")).await?,
+            b"must survive"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn delete_orphan_paths_does_not_reach_through_a_symlinked_folder() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        let shortcut = target.path().join("shortcut");
+        std::os::unix::fs::symlink(target.path().join("album"), &shortcut)?;
+        let engine = engine_for(&source, &target);
+
+        let result = engine
+            .delete_orphan_paths(&[PathBuf::from("shortcut/a.jpg")])
+            .await?;
+
+        assert_eq!(result.deleted_count, 0);
+        assert_eq!(result.skipped_count, 1);
+        assert!(target.path().join("album/a.jpg").exists());
+        assert!(std::fs::symlink_metadata(&shortcut).is_ok());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn deleting_orphan_symlink_with_trailing_slash_keeps_the_real_directory() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        let shortcut = target.path().join("shortcut");
+        std::os::unix::fs::symlink(target.path().join("album"), &shortcut)?;
+        let engine = engine_for(&source, &target);
+
+        let result = engine
+            .delete_orphan_paths(&[PathBuf::from("shortcut/")])
+            .await?;
+
+        assert!(result.failures.is_empty());
+        assert!(target.path().join("album/a.jpg").exists());
+        assert!(std::fs::symlink_metadata(&shortcut).is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn delete_orphan_paths_never_deletes_the_target_root_itself() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+
+        // The outcome is the assertion; the call itself may fail once the root is gone.
+        let result = engine
+            .delete_orphan_paths(&[PathBuf::from(""), PathBuf::from("."), PathBuf::from("./")])
+            .await;
+
+        assert!(target.path().join("album/a.jpg").exists());
+        let result = result?;
+        assert_eq!(result.deleted_count, 0);
+        assert_eq!(result.skipped_count, 3);
         Ok(())
     }
 
@@ -5157,8 +5262,20 @@ mod tests {
         let slot_a = TempDir::new()?;
         let slot_b = TempDir::new()?;
         let target = TempDir::new()?;
-        write_pinned(slot_a.path(), "DCIM/DSC1.JPG", b"same-bytes", AUDIT_OLD_MTIME).await?;
-        write_pinned(slot_b.path(), "DCIM/DSC1.JPG", b"same-bytes", AUDIT_OLD_MTIME).await?;
+        write_pinned(
+            slot_a.path(),
+            "DCIM/DSC1.JPG",
+            b"same-bytes",
+            AUDIT_OLD_MTIME,
+        )
+        .await?;
+        write_pinned(
+            slot_b.path(),
+            "DCIM/DSC1.JPG",
+            b"same-bytes",
+            AUDIT_OLD_MTIME,
+        )
+        .await?;
         write_pinned(slot_b.path(), "DCIM/DSC2.JPG", b"only-b", AUDIT_OLD_MTIME).await?;
         let engine = multi_source_engine(&[&slot_a, &slot_b], &target);
 

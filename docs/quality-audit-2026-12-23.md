@@ -8,13 +8,13 @@
 
 ## 1. 요약
 
-**가장 먼저 볼 것 (R1, 고치지 않음):** 동기화 대상 폴더 안에 대상 루트를 가리키는 심볼릭 링크가 하나 있고, 사용자가 "삭제 후보 파일"에서 그 링크를 지우면 백업 폴더 전체가 영구 삭제된다. 링크가 대상 안의 다른 폴더나 파일을 가리키면 그 폴더·파일이 지워진다. 앱은 대상에 링크를 만들지 않으므로 사용자나 다른 도구가 만든 링크가 있을 때만 생기고, 삭제 전 확인 창은 뜨지만 목록에는 링크가 평범한 폴더로 보인다. 임시 디렉터리 재현 테스트 6개와 실제 앱 재현(8.4)이 있다. 삭제의 의미를 바꾸는 수정이라 사용자 결정을 기다리며 재현만 남겼다(2절 R1, 6절 1번).
+**가장 먼저 볼 것 (R1, 수정함):** 동기화 대상 폴더 안에 대상 루트를 가리키는 심볼릭 링크가 하나 있고, 사용자가 "삭제 후보 파일"에서 그 링크를 지우면 백업 폴더 전체가 영구 삭제되던 결함이다. 링크가 대상 안의 다른 폴더나 파일을 가리키면 그 폴더·파일이 지워졌다. 사용자가 "링크만 삭제" 방식을 골라 고쳤다. 이제 삭제는 링크를 따라가지 않고 링크 자체만 지운다(ADR-20261223-0042). 근거는 임시 디렉터리 테스트 10개이고, 고친 뒤의 동작을 실제 앱 화면에서 다시 확인하지는 못했다(2절 R1, 7절 5회차).
 
 | 영역 | 점검 전 | 점검 후 |
 | --- | --- | --- |
 | 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 484개 통과 + 예상 실패 1개 |
 | 프런트엔드 커버리지 (구문 / 분기 / 함수 / 줄) | 72.21% / 64.50% / 71.73% / 72.47% | 76.90% / 69.01% / 78.02% / 76.96% |
-| Rust 테스트 (`cargo test`) | 412개 통과 | 472개 통과 + `#[ignore]` 9개(결함 재현) |
+| Rust 테스트 (`cargo test`) | 412개 통과 | 482개 통과 + `#[ignore]` 3개(결함 재현) |
 | `role="dialog"`를 가진 사용자 정의 대화상자 | 11개 중 1개 | 11개 중 11개 (소유자 디버그 창 제외) |
 | 라이브 리전(토스트·진행률·상태) | 2곳(YAML 편집기) | 토스트, 시작·동기화·dry-run·업데이트 진행률, 상태 배지 |
 | 프로그램적 레이블이 없는 폼 입력 | 30여 곳 | 0곳 (AST 스캔 기준) |
@@ -35,7 +35,7 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 | # | 영역 | 경로:줄 | 사용자 영향 | 조치 |
 | --- | --- | --- | --- | --- |
-| R1 | 버그(데이터 손실) | `src-tauri/src/sync_engine/engine.rs:1881-1978` `delete_orphan_paths` (`canonicalize` 1911, `remove_dir_all` 1975, `remove_file` 1977) | Orphan 정리에서 대상 안의 심볼릭 링크를 지우면 링크가 아니라 링크가 가리키는 실제 파일이 삭제된다. 디렉터리 링크면 실제 디렉터리에 `remove_dir_all`이 실행된다. 정상 동기화된 백업본이 사라질 수 있다. 링크가 대상 루트나 자기 상위 폴더를 가리키면 포함 검사(1915)가 같은 경로도 통과시켜 그 폴더 전체가 지워진다. 대상 루트를 가리키는 링크 하나로 백업 전체가 삭제된다(재현 테스트로 확인). 제외 패턴 때문에 대상에만 두던 파일도 링크를 통해 지워질 수 있다(코드로만 판단). 삭제는 휴지통이 아니라 영구 삭제다. 대상 밖을 가리키는 링크는 포함 검사에서 건너뛰므로 대상 밖의 파일은 지워지지 않는다(그 링크 자체도 지워지지 않고 건너뜀으로 집계된다). 목록에서는 파일 링크든 폴더 링크든 모든 심볼릭 링크가 폴더로 표시된다(1842). 끊어진 링크는 존재 검사(1906)에서 건너뛰어져 Orphan 정리로 지울 수 없고, 이 결함으로 대상이 지워진 뒤 남는 링크도 그렇게 된다. 엔진은 대상에 링크를 만들지 않으므로 사용자나 다른 도구가 만든 링크가 있을 때만 생긴다. | 제안. 부모만 canonicalize하고 `symlink_metadata`로 판단해 링크 자체를 지우도록. 파괴적 삭제의 의미를 바꾸므로 ADR이 필요하다(5절). 재현(`#[ignore]`): `deleting_orphan_symlink_removes_link_not_its_target`, `deleting_orphan_directory_symlink_keeps_the_real_directory`, `deleting_orphan_symlink_to_target_root_keeps_the_target`, `orphan_directory_symlink_is_not_listed_as_a_directory`, `orphan_file_symlink_is_not_listed_as_a_directory`, `dangling_orphan_symlink_can_be_deleted`. 수정할 때는 목록의 `is_dir` 판정과 끊어진 링크 처리도 함께 고쳐야 한다 |
+| R1 | 버그(데이터 손실) | `src-tauri/src/sync_engine/engine.rs:1886-2024` `delete_orphan_paths` (경로 조립 1899-1937), `find_orphan_files_with_cancel`의 폴더 판정 1839 | 고치기 전: Orphan 정리에서 대상 안의 심볼릭 링크를 지우면 링크가 아니라 링크가 가리키는 실제 파일이 삭제됐다. 폴더 링크면 실제 폴더가 통째로 지워졌고, 대상 루트를 가리키는 링크 하나로 백업 전체가 삭제됐다. 삭제는 휴지통이 아니라 영구 삭제다. 빈 경로나 `.`를 넘겨도 대상 루트가 지워졌다(화면의 목록은 이런 경로를 만들지 않으므로 명령을 직접 호출할 때만 해당). 목록에서는 모든 심볼릭 링크가 폴더로 표시됐고, 끊어진 링크는 지울 수 없었다. 엔진은 대상에 링크를 만들지 않으므로 사용자나 다른 도구가 만든 링크가 있을 때만 생겼다. | 수정함(사용자 결정: 링크만 삭제, ADR-20261223-0042). 경로를 `canonicalize`하지 않고 대상 루트에서 한 단계씩 조립한다. 마지막 단계가 링크면 링크만 지우고 파일 1개로 센다. 중간 단계가 링크인 경로, 빈 경로와 `.`는 건너뛴다. 끊어진 링크도 지울 수 있다. 목록은 실제 폴더만 폴더로 표시한다. 테스트: 재현 6개의 ignore를 풀었고(`deleting_orphan_symlink_removes_link_not_its_target`, `deleting_orphan_directory_symlink_keeps_the_real_directory`, `deleting_orphan_symlink_to_target_root_keeps_the_target`, `orphan_directory_symlink_is_not_listed_as_a_directory`, `orphan_file_symlink_is_not_listed_as_a_directory`, `dangling_orphan_symlink_can_be_deleted`), 4개를 새로 썼다(`deleting_orphan_symlink_counts_one_file_and_keeps_outside_target`, `delete_orphan_paths_does_not_reach_through_a_symlinked_folder`, `deleting_orphan_symlink_with_trailing_slash_keeps_the_real_directory`, `delete_orphan_paths_never_deletes_the_target_root_itself`). 10개 모두 수정 전에는 실패했다. 남는 것: 삭제는 여전히 영구 삭제이고, 고친 뒤 실제 앱 화면으로는 확인하지 못했다 |
 
 ### Medium
 
@@ -183,12 +183,12 @@ Rust 커버리지 도구(`cargo-llvm-cov`, `tarpaulin`)가 설치돼 있지 않�
 
 | 테스트 수 | 전 | 후 |
 | --- | --- | --- |
-| 통과 | 412 | 472 |
-| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 9 |
+| 통과 | 412 | 482 |
+| `#[ignore]` (결함 재현, 이유 문자열 포함) | 0 | 3 |
 
 | 영역 | 파일 | 기존에 덮던 것 | 추가한 테스트 | 남은 빈틈(제안) |
 | --- | --- | --- | --- | --- |
-| 동기화 엔진: 복사·충돌·삭제 전파·재개·진행률 | `src-tauri/src/sync_engine/engine.rs` | 61개: 기본 복사, 대상이 더 새로운 충돌, 제외 패턴, 스캔 취소, orphan 찾기·삭제 기본, 저장 규칙, 다중 소스 | 21개(9개 ignore): 두 번째 실행은 아무것도 복사하지 않음, 체크섬 모드가 같은 크기·같은 mtime의 내용 변경을 감지, 부분 실행 후 나머지만 복사, 복사 중 취소 후 재실행, 잘린 대상을 동기화된 것으로 보지 않음, 복사 진행률 합계와 완료, 복사 후 검증 성공 경로, 소스에 없는 대상 파일을 지우지 않음, orphan 삭제가 절대 경로·탈출 경로를 건너뜀, 소스 심볼릭 링크를 따라가지 않음, 대상 루트를 가리키는 링크·파일 링크·끊어진 링크의 Orphan 처리(ignore 3개), 대상이 없을 때 dry-run이 대상을 만들지 않음 | `VerificationFailed` 분기는 결함 주입 지점이 없어 테스트 불가. 오류 종류를 문자열("Verification failed")로 고른다. |
+| 동기화 엔진: 복사·충돌·삭제 전파·재개·진행률 | `src-tauri/src/sync_engine/engine.rs` | 61개: 기본 복사, 대상이 더 새로운 충돌, 제외 패턴, 스캔 취소, orphan 찾기·삭제 기본, 저장 규칙, 다중 소스 | 25개(3개 ignore): 두 번째 실행은 아무것도 복사하지 않음, 체크섬 모드가 같은 크기·같은 mtime의 내용 변경을 감지, 부분 실행 후 나머지만 복사, 복사 중 취소 후 재실행, 잘린 대상을 동기화된 것으로 보지 않음, 복사 진행률 합계와 완료, 복사 후 검증 성공 경로, 소스에 없는 대상 파일을 지우지 않음, orphan 삭제가 절대 경로·탈출 경로를 건너뜀, 소스 심볼릭 링크를 따라가지 않음, Orphan 정리가 링크 자체만 지움(파일 링크, 폴더 링크, 대상 루트 링크, 대상 밖 링크, 끊어진 링크, 끝에 `/`가 붙은 링크), 링크를 거치는 경로와 대상 루트 자체는 건너뜀, 링크를 폴더로 표시하지 않음, 대상이 없을 때 dry-run이 대상을 만들지 않음 | `VerificationFailed` 분기는 결함 주입 지점이 없어 테스트 불가. 오류 종류를 문자열("Verification failed")로 고른다. |
 | 파일 감시 이벤트 | `src-tauri/src/watcher.rs` | 4개: 디바운스 한 번, 시작·중지, 소스 스냅샷 | 10개: 분리된 버스트는 콜백도 분리, 경로 중복 제거와 마지막 이벤트 종류, 경로 없는 이벤트 무시, 송신자 끊김 시 종료, 취소 후 콜백 없음, 디바운스 대기 중 취소, notify 종류 매핑, 없는 경로 감시 실패, 재시작 시 경로 교체 | 감시 이벤트에 시스템 메타데이터·제외 패턴 필터가 없다(R4). 실제 FSEvents 테스트 없음. |
 | 카메라 다중 슬롯·카메라 식별 | `src-tauri/src/camera_identity.rs` (+ 엔진의 다중 소스) | 9개: EXIF 일련번호, 손상 데이터, 폴더 서명 | 7개: 최신 5장만 읽음, 가장 큰 번호의 DCIM 폴더 우선, 숨김·비이미지 건너뜀, 짧은·소문자·비ASCII 폴더명 정규화, 같은 카메라의 카드 두 장이 같은 식별 근거를 가짐(슬롯 구분 불가를 고정) | 폴더 32개·항목 4096개 상한 미검증. 다중 소스 감시 시작 경로는 `AppHandle`이 필요. |
 | 날짜 형식 규칙 | `src-tauri/src/save_rules/template.rs`, `metadata.rs`, `mod.rs` | 21개: 토큰 렌더링, EXIF·MP4·사이드카 파싱 | 13개: `{MM}`(월)과 `{mm}`(분) 구분과 0 채움, 토큰 대소문자, 연말·윤년 경계, 불가능한 EXIF 날짜 거부, RFC 3339 오프셋, 잘못된 사이드카, 수정일 기준 모드, 자정을 넘는 촬영 시각, 내장 프리셋이 언어와 무관하게 ISO 순서 | Rust에는 로캘별 날짜 코드가 없다(형식 고정, `saveRules.tokensDateHelp`의 설명과 일치). UTC 영상 시각과 mtime 유래 날짜는 프로세스 시간대에 의존. EXIF 오프셋·서브초는 읽지 않음. |
@@ -196,7 +196,7 @@ Rust 커버리지 도구(`cargo-llvm-cov`, `tarpaulin`)가 설치돼 있지 않�
 | 설정 마이그레이션 | `src-tauri/src/config_store.rs` | 24개: 정규화, 레거시 세트, 자격 증명 제거, 토큰 채움 | 11개: 손상 파일은 파싱 오류를 내고 원본을 건드리지 않음, 읽을 수 없는 파일을 기본값으로 덮어쓰지 않음, 읽기 전용 디렉터리에서 패닉 없음, 빈 파일은 기본값 생성, 옛 설정 파일의 값 유지와 새 필드 채움, 변경 없는 로드는 파일을 다시 쓰지 않음, 최소 레거시 작업 레코드 왕복, 원자적 저장이 임시 파일을 남기지 않음 | 스키마 버전이 없다(serde 기본값 + 정규화 후 재기록). `security_scoped.rs`의 레거시 채널 가져오기는 테스트 0개. 옛 파일의 모르는 필드는 재기록 때 사라진다(현재 동작으로 고정). |
 | 오류 경로 | `engine.rs`, `lib_tests.rs` | 2개 | 7개: 읽을 수 없는 소스 파일만 실패하고 나머지는 복사, 읽기 전용 대상 디렉터리, 없는 루트는 복사 전에 실패, 계획 후 소스 파일·소스 루트가 사라짐(볼륨 분리), 대상 사전 점검의 권한 오류 | 디스크 가득(ENOSPC) 분류가 없다(R5). |
 
-Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1 / Medium: R2~R5 / Low: R6~R8). `#[ignore]` 9개는 R1(6개), R2, R3, R6의 재현 테스트이고, `cargo test --lib -- --ignored`로 돌리면 결함을 가리키는 단언에서 실패한다("the in-sync file the link points to must not be deleted", "the real directory must survive deleting a link to it", "a symlink is not a directory", "deleting a link to the target root must not empty the target", "a symlink to a file is not a directory", "a dangling orphan link should be removable", "interrupted file must be completed by the next run", `Permission denied (os error 13)`, `left: 2, right: 3`).
+Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1(수정함) / Medium: R2~R5 / Low: R6~R8). `#[ignore]` 3개는 R2, R3, R6의 재현 테스트이고, `cargo test --lib -- --ignored`로 돌리면 결함을 가리키는 단언에서 실패한다("interrupted file must be completed by the next run", `Permission denied (os error 13)`, `left: 2, right: 3`). R1의 재현 테스트 6개는 수정과 함께 ignore를 풀어 일반 테스트로 통과한다.
 
 ### 4.3 접근성 화면별 점검표
 
@@ -246,12 +246,13 @@ Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1 / 
 | Lint | `npx eslint . --ext .ts,.tsx` (`lint:check`) | 오류 0, 경고 0 |
 | 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  484 passed \| 1 expected fail (485)` |
 | 프런트엔드 커버리지 | `npx vitest --coverage --run` | 구문 76.90% (3477/4521), 분기 69.01% (2165/3137), 함수 78.02% (845/1083), 줄 76.96% (3375/4385) |
-| Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 472 passed; 0 failed; 9 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 9개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
+| Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 482 passed; 0 failed; 3 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 3개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
 | 로캘 대조 | 일회용 스크립트 + `locales.parity.test.ts` | 누락 0, 변수 불일치 0, 중복 0 |
 
 하지 못한 검증:
 
 - VoiceOver 낭독, 그리고 실제 앱 창에서의 Tab 순서. 창을 백그라운드로 조작해 Tab 입력의 결과를 화면으로 확인하지 못했다(8.5).
+- R1 수정 뒤의 동작을 실제 앱 화면에서 보는 것. 임시 디렉터리 테스트 10개가 근거다. 링크가 목록에 파일 아이콘으로 나오는지, 삭제 뒤 결과 문구가 "파일 1개"로 나오는지는 화면으로 보지 못했다.
 - R2를 앱 화면에서 재현하는 것. 앱에서 두 번 시도했지만 내장 SSD에서 복사가 취소보다 먼저 끝났다. 같은 엔진을 쓰는 `sync-cli`로는 재현했다(8.4). 앱이 잘린 파일을 충돌 검토에 올리는지는 화면으로 보지 못했고 엔진 테스트와 코드로만 판단했다.
 - `verify.sh`. `/tmp/sync-test`를 `rm -rf`하므로 실행하지 않았다.
 - Rust 커버리지 수치. `cargo-llvm-cov`/`tarpaulin`이 설치돼 있지 않고 도구 추가는 범위 밖이라, Rust 쪽은 코드와 기존 테스트를 읽어 빈틈을 정리했다.
@@ -264,11 +265,12 @@ App Store 심사 관문과 ADR 판단:
 
 - `docs/app-store-launch-checklist.md`와 ADR-0021을 읽은 뒤 `LicenseActivation.tsx`, `UpdateChecker.tsx`, 시작 화면을 고쳤다. 바꾼 것은 ARIA 속성, 포커스 처리, Esc 닫기뿐이고 배포 채널 분기, 업데이트, 구매·라이선스, 샌드박스 로직은 건드리지 않았다.
 - 이번에 한 변경(`DialogSurface`, 동작 줄이기 CSS와 `MotionConfig`, R7의 취소 확인)은 구조 결정이 아니어서 ADR을 쓰지 않았다.
-- R1과 R2를 고치는 일은 삭제와 복사의 의미를 바꾼다(ADR-0005, ADR-0006, ADR-0030과 맞물림). An ADR is required for this decision.
+- R1은 사용자가 "링크만 삭제"를 골라 고쳤고, 결정을 `docs/adr/ADR-20261223-0042-OLK-orphan-cleanup-deletes-the-link-not-its-target.md`에 적었다(ADR-0003의 정리 절차와 ADR-0030의 링크 규칙을 잇는다). `docs/adr/index.json`은 `adr-index` 스킬이 이 환경에 없어 기존 형식에 맞춰 손으로 추가했다.
+- R2를 고치는 일은 복사의 의미를 바꾼다(ADR-0005, ADR-0006, ADR-0030과 맞물림). An ADR is required for this decision.
 
 ## 6. 후속 제안 (우선순위순)
 
-1. R1, 그다음 R2: orphan 심볼릭 링크 삭제와 중단된 복사의 임시 파일 처리(ADR 갱신과 함께). 둘 다 재현만 두고 고치지 않았다. 삭제와 복사의 의미를 바꾸는 일은 사용자가 결정한다. R3과 R5가 같은 복사 경로에 걸려 있다.
+1. R2: 중단된 복사의 임시 파일 처리(ADR과 함께). 재현만 두고 고치지 않았다. 복사의 의미를 바꾸는 일은 사용자가 결정한다. R3과 R5가 같은 복사 경로에 걸려 있다. R1은 고쳤고, 남은 선택지는 Orphan 삭제를 영구 삭제 대신 휴지통으로 보내는 것이다(별도 결정).
 2. M12: 취소/실패를 문자열이 아닌 구조화된 종료 상태로 판별.
 3. M13: 디스크 가득·권한 없음·볼륨 분리 오류를 `errors.*` 키로 매핑해 사용자 언어로 안내하고, 제외 세트 저장 실패를 토스트로 알림.
 4. `useSyncTaskFormController`/`useSyncTaskActions` 테스트(다중 슬롯 추가 소스, SMB 마운트 캡처).
@@ -352,6 +354,18 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 
 이번 회차의 수정분은 다른 리뷰어의 재검토를 받지 않았다. 작성자가 diff를 한 번 다시 읽고 전체 검사(5절)를 다시 돌린 것이 전부다.
 
+### 5회차 (R1 수정, 사용자 결정)
+
+사용자가 R1의 수정 방식으로 "링크만 삭제"를 골랐다. 재현 테스트 6개의 ignore를 풀고 새 테스트 4개를 더해 10개가 실패하는 것을 먼저 확인한 뒤 고쳤다.
+
+| 심각도 | 발견 | 조치 |
+| --- | --- | --- |
+| High | 테스트를 쓰다 드러남: 빈 경로나 `.`를 넘기면 링크가 없어도 대상 루트 전체가 지워졌다. 명령 쪽 검사는 절대 경로와 `..`만 걸렀다. | 수정. 이름 구성 요소가 없는 경로는 건너뜀 |
+| Medium | 처음 계획(부모만 `canonicalize`)은 `링크/파일` 형태의 경로로 링크 너머의 파일을 여전히 지울 수 있었다. | 수정. `canonicalize`를 쓰지 않고, 중간 단계가 실제 폴더가 아니면 건너뜀 |
+| Low | 링크 삭제를 파일로 셀지 폴더로 셀지 정해져 있지 않았다. | 파일 1개로 셈. ADR에 적음 |
+
+이 회차의 변경은 작성자가 diff를 다시 읽은 것이 전부이고, 독립 검증은 받지 않았다. 확인과 삭제 사이에 다른 프로세스가 폴더를 링크로 바꿔치기하는 경우는 막지 못한다(ADR-0042의 trade-off, ADR-0030과 같은 한계).
+
 ## 8. 로컬 실기 확인
 
 이 저장소에는 CI가 없어 PR 브랜치를 로컬에서 직접 돌려 확인했다.
@@ -417,7 +431,7 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 
 임시 디렉터리로 만든 소스·대상 두 쌍을 작업으로 등록하고 점검용 앱에서 직접 조작했다.
 
-R1 (Orphan 정리가 링크 대상을 삭제): 재현됨.
+R1 (Orphan 정리가 링크 대상을 삭제): 수정 전 빌드에서 재현됨. 아래는 고치기 전의 기록이고, 고친 뒤에는 앱 화면으로 다시 확인하지 못했다(같은 상황의 엔진 테스트 `deleting_orphan_directory_symlink_keeps_the_real_directory`는 통과한다).
 
 1. 임시 소스와 대상에 같은 `album/a.jpg`와 `keep.txt`를 두고, 대상에 `shortcut` → 대상의 `album` 심볼릭 링크를 만들었다.
 2. 작업의 "삭제 후보 파일"을 열었다. 목록에 `shortcut` 한 건이 폴더 아이콘으로 나왔다.
