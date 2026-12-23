@@ -40,14 +40,16 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      options?: { defaultValue?: string; count?: number }
+      options?: { defaultValue?: string; count?: number } & Record<string, unknown>
     ) => {
       const templates: Record<string, string> = {
         'conflict.partialFailure': '{{count}}개 항목 처리에 실패했습니다.',
         'conflict.actionComplete': '{{count}}개 항목을 처리했습니다.',
       };
       const template = templates[key] ?? options?.defaultValue ?? '';
-      return template.replace('{{count}}', String(options?.count ?? '{{count}}'));
+      return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+        options && name in options ? String(options[name]) : match
+      );
     },
   }),
 }));

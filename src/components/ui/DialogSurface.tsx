@@ -1,5 +1,5 @@
 import { FocusTrap } from '@mantine/core';
-import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 interface DialogSurfaceProps {
   children: ReactNode;
@@ -24,6 +24,8 @@ const TABBABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+const INITIAL_FOCUS_SELECTOR = '[data-dialog-initial-focus]';
+
 /**
  * 모달 패널의 공통 접근성 처리.
  * - role/aria-modal/aria-labelledby 로 보조기술에 대화상자임을 알린다.
@@ -41,13 +43,43 @@ export default function DialogSurface({
   busy,
   onEscape,
 }: DialogSurfaceProps) {
+  // FocusTrap 이 자식의 ref 를 자기 것으로 바꾸므로, 패널은 시작 지점의 부모로 찾는다.
+  const initialFocusRef = useRef<HTMLSpanElement>(null);
+
   useEffect(() => {
     const previouslyFocused = document.activeElement;
     return () => {
-      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+      if (
+        previouslyFocused instanceof HTMLElement &&
+        previouslyFocused.isConnected &&
+        previouslyFocused !== document.body
+      ) {
         previouslyFocused.focus();
+        return;
       }
+      // 돌아갈 곳이 없는데 다른 대화상자가 아직 열려 있으면 그쪽으로 포커스를 넘긴다.
+      const remaining = document.querySelectorAll<HTMLElement>(INITIAL_FOCUS_SELECTOR);
+      remaining[remaining.length - 1]?.focus();
     };
+  }, []);
+
+  // FocusTrap 은 포커스가 대화상자 안에 있을 때의 Tab 만 막는다. 배경을 클릭해 포커스가
+  // body 로 빠진 뒤의 Tab/Shift+Tab 은 뒤 화면으로 나가므로, 밖에 닿은 포커스를 되돌린다.
+  useEffect(() => {
+    const handleFocusIn = (event: FocusEvent) => {
+      const surface = initialFocusRef.current?.parentElement;
+      const target = event.target;
+      if (!surface || !(target instanceof Element) || surface.contains(target)) {
+        return;
+      }
+      // 겹쳐 열린 다른 대화상자나 포털(드롭다운 등)의 포커스는 건드리지 않는다.
+      if (target.closest('[role="dialog"], [role="alertdialog"], [data-portal]')) {
+        return;
+      }
+      initialFocusRef.current?.focus();
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    return () => document.removeEventListener('focusin', handleFocusIn);
   }, []);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -85,6 +117,7 @@ export default function DialogSurface({
       >
         {/* FocusTrap 은 data-autofocus 요소에 먼저 포커스를 준다. */}
         <span
+          ref={initialFocusRef}
           tabIndex={-1}
           data-autofocus
           data-dialog-initial-focus

@@ -454,7 +454,11 @@ export default function ConflictReviewWindow() {
             </h1>
             <p className="text-xs font-mono text-[var(--text-secondary)]">
               {session
-                ? `${session.taskName} (${session.taskId}) · pending ${session.pendingCount}/${session.totalCount}`
+                ? `${session.taskName} (${session.taskId}) · ${t('conflict.sessionPending', {
+                    pending: session.pendingCount,
+                    total: session.totalCount,
+                    defaultValue: 'pending {{pending}}/{{total}}',
+                  })}`
                 : t('conflict.noSessionSelected', { defaultValue: '선택된 세션이 없습니다.' })}
             </p>
           </div>

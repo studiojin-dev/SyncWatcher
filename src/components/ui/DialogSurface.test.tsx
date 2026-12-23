@@ -85,6 +85,47 @@ describe('DialogSurface', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
   });
 
+  it('pulls focus back when it lands on the page behind the dialog', async () => {
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: 'open' });
+    fireEvent.click(opener);
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+    // e.g. the user clicked the backdrop and then pressed Shift+Tab.
+    opener.focus();
+
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('hands focus to a dialog that is still open when another one closes', async () => {
+    function Stacked() {
+      const [upperOpen, setUpperOpen] = useState(true);
+      return (
+        <>
+          <DialogSurface labelledBy="lower-title">
+            <h2 id="lower-title">Lower</h2>
+            <button type="button">Stay</button>
+          </DialogSurface>
+          {upperOpen ? (
+            <DialogSurface labelledBy="upper-title" onEscape={() => setUpperOpen(false)}>
+              <h2 id="upper-title">Upper</h2>
+              <button type="button">Close</button>
+            </DialogSurface>
+          ) : null}
+        </>
+      );
+    }
+    render(<Stacked />);
+    const upper = screen.getByRole('dialog', { name: 'Upper' });
+    await waitFor(() => expect(upper.contains(document.activeElement)).toBe(true));
+
+    fireEvent.keyDown(upper, { key: 'Escape' });
+
+    const lower = screen.getByRole('dialog', { name: 'Lower' });
+    await waitFor(() => expect(lower.contains(document.activeElement)).toBe(true));
+  });
+
   it('returns focus to the opener when it closes', async () => {
     render(<Harness />);
     const opener = screen.getByRole('button', { name: 'open' });
