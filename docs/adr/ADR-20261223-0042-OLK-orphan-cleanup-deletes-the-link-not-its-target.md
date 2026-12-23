@@ -21,7 +21,7 @@ TL;DR: Orphan cleanup never resolves symbolic links. A selected link is removed 
 ## Decision
 
 1. Orphan cleanup does not resolve symbolic links in the selected path. The delete path is rebuilt from the canonical target root one component at a time.
-2. A path is skipped when any component before the last one is not a real directory. This covers links to folders inside and outside the target.
+2. A path is skipped when any component before the last one is not a real directory. This covers links to folders inside and outside the target. A component that cannot be inspected (for example, no permission) is skipped the same way and is not reported as a failure.
 3. The last component is inspected without following links:
    - a symbolic link is removed as a link, and is counted as one file;
    - a real directory is removed recursively (the recursive delete does not follow links inside it);
