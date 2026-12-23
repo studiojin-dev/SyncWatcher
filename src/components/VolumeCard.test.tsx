@@ -92,8 +92,9 @@ describe('VolumeCard', () => {
       />
     );
 
-    const meter = screen.getByRole('meter');
-    expect(meter).not.toHaveAttribute('aria-valuenow');
-    expect(meter).toHaveAttribute('aria-valuetext', 'N/A - 네트워크 연결');
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+    const usage = screen.getByRole('img', { name: /N\/A - 네트워크 연결$/ });
+    expect(usage).not.toHaveAttribute('aria-valuenow');
+    expect(usage).not.toHaveAttribute('aria-valuemax');
   });
 });

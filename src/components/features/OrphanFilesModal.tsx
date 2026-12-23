@@ -402,7 +402,8 @@ export default function OrphanFilesModal({
                         <div className="flex items-center gap-2 ml-auto border-2 border-[var(--border-main)] px-2 py-1">
                             <IconSearch size={14} aria-hidden="true" />
                             <input
-                                type="search"
+                                type="text"
+                                role="searchbox"
                                 aria-label={t('orphan.search', { defaultValue: 'Search path...' })}
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}

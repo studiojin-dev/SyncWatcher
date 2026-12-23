@@ -29,6 +29,12 @@ function SyncTaskSourceRecommendationBridge({
   const { loaded, tasks, updateTask } = useSyncTasksContext();
   const { showToast } = useToast();
   const { t } = useTranslation();
+  // t 는 언어·테마 변경 때마다 새 함수가 된다. 아래 콜백의 의존성에 넣으면
+  // 추천을 다시 불러와 닫아 둔 창이 다시 열리므로 ref 로 읽는다.
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const [recommendations, setRecommendations] = useState<
     SyncTaskSourceRecommendation[]
   >([]);
@@ -84,14 +90,14 @@ function SyncTaskSourceRecommendationBridge({
         setOpen(true);
       } else if (reason === 'request') {
         showToast(
-          t('sourceRecommendation.noneAvailable', {
+          tRef.current('sourceRecommendation.noneAvailable', {
             defaultValue: '현재 제안할 수 있는 UUID 업데이트가 없습니다.',
           }),
           'info',
         );
       }
     },
-    [reviewRequestTaskId, showToast, t, tasks],
+    [reviewRequestTaskId, showToast, tasks],
   );
 
   useEffect(() => {

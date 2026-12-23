@@ -1061,9 +1061,11 @@ function App() {
       <ErrorBoundary>
         <DistributionProvider>
           <SettingsProvider>
-            <ToastProvider>
-              <ConflictReviewWindow />
-            </ToastProvider>
+            <MotionConfig reducedMotion="user">
+              <ToastProvider>
+                <ConflictReviewWindow />
+              </ToastProvider>
+            </MotionConfig>
           </SettingsProvider>
         </DistributionProvider>
       </ErrorBoundary>

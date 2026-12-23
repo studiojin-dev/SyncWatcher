@@ -37,6 +37,8 @@ function VolumeCard({ volume }: VolumeCardProps) {
         ? t('dashboard.networkCapacityUnavailable', 'N/A - 네트워크 연결')
         : t('dashboard.capacityUnavailable', 'N/A');
 
+    const usageLabel = t('dashboard.usageLabel', { name: volume.name || volume.mount_point, defaultValue: '{{name}} storage used' });
+
     return (
         <div className="neo-box p-5 hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[6px_6px_0_0_var(--shadow-color)] transition-all">
             <div className="flex items-center gap-4 mb-4 pb-4 border-b-2 border-dashed border-[var(--border-main)]">
@@ -61,12 +63,13 @@ function VolumeCard({ volume }: VolumeCardProps) {
 
             {/* Progress Bar (Neo) */}
             <div
-                role="meter"
-                aria-label={t('dashboard.usageLabel', { name: volume.name || volume.mount_point, defaultValue: '{{name}} storage used' })}
-                aria-valuemin={0}
-                aria-valuemax={100}
+                // meter 는 aria-valuenow 가 필수라, 용량을 모를 때는 설명만 있는 이미지로 노출한다.
+                role={hasCapacity ? 'meter' : 'img'}
+                aria-label={hasCapacity ? usageLabel : `${usageLabel}: ${unavailableLabel}`}
+                aria-valuemin={hasCapacity ? 0 : undefined}
+                aria-valuemax={hasCapacity ? 100 : undefined}
                 aria-valuenow={hasCapacity ? usagePercent : undefined}
-                aria-valuetext={hasCapacity ? `${usagePercent}%` : unavailableLabel}
+                aria-valuetext={hasCapacity ? `${usagePercent}%` : undefined}
                 className={`relative h-6 w-full bg-[var(--bg-secondary)] border-2 border-[var(--border-main)] mb-3 ${hasCapacity ? '' : 'opacity-40'}`}
             >
                 <div

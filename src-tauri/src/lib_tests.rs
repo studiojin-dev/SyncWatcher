@@ -4600,9 +4600,18 @@ mod integration_tests {
     async fn test_preflight_target_path_reports_permission_errors() {
         use std::os::unix::fs::PermissionsExt;
 
+        // 단언이 실패하거나 패닉이 나도 임시 폴더를 지울 수 있게 권한을 되돌린다.
+        struct RestorePermissions(std::path::PathBuf);
+        impl Drop for RestorePermissions {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+
         let base = tempdir().expect("tempdir should be created");
         let locked = base.path().join("locked");
         std::fs::create_dir(&locked).expect("dir should be created");
+        let _restore = RestorePermissions(locked.clone());
 
         // 쓰기 금지 폴더 아래에는 타깃을 만들 수 없다.
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555))

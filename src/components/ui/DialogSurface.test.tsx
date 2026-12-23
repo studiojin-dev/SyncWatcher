@@ -71,6 +71,20 @@ describe('DialogSurface', () => {
     expect(document.activeElement?.tagName).not.toBe('BUTTON');
   });
 
+  it('keeps Shift+Tab inside the dialog right after it opens', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    const dialog = screen.getByRole('dialog');
+    const start = dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]');
+    await waitFor(() => expect(document.activeElement).toBe(start));
+
+    // The start point is not tabbable, so the focus trap alone would let this escape.
+    const notCancelled = fireEvent.keyDown(start as HTMLElement, { key: 'Tab', shiftKey: true });
+
+    expect(notCancelled).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
+  });
+
   it('returns focus to the opener when it closes', async () => {
     render(<Harness />);
     const opener = screen.getByRole('button', { name: 'open' });

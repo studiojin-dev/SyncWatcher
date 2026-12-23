@@ -15,6 +15,15 @@ interface DialogSurfaceProps {
   onEscape?: () => void;
 }
 
+const TABBABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
 /**
  * 모달 패널의 공통 접근성 처리.
  * - role/aria-modal/aria-labelledby 로 보조기술에 대화상자임을 알린다.
@@ -42,6 +51,20 @@ export default function DialogSurface({
   }, []);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // 시작 지점은 Tab 순서에 없어서 FocusTrap 이 Shift+Tab 을 잡지 못한다.
+    // 여기서 직접 마지막 컨트롤로 보내 포커스가 대화상자 밖으로 나가지 않게 한다.
+    if (
+      event.key === 'Tab' &&
+      event.shiftKey &&
+      event.target instanceof HTMLElement &&
+      event.target.hasAttribute('data-dialog-initial-focus')
+    ) {
+      const tabbable = event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR);
+      event.preventDefault();
+      tabbable[tabbable.length - 1]?.focus();
+      return;
+    }
+
     if (event.key === 'Escape' && onEscape && !event.defaultPrevented) {
       event.stopPropagation();
       onEscape();

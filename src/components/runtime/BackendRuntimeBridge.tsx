@@ -144,6 +144,11 @@ function BackendRuntimeBridge({
     onUuidSourceResolutionError,
 }: BackendRuntimeBridgeProps) {
     const { t } = useTranslation();
+    // syncRuntimeState 가 t 에 의존하면 언어·테마 변경 때마다 런타임 상태를 다시 읽는다. ref 로 읽는다.
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
     const { loaded: tasksLoaded } = useSyncTasksContext();
     const { loaded: setsLoaded } = useExclusionSetsContext();
     const { loaded: settingsLoaded } = useSettings();
@@ -483,7 +488,7 @@ function BackendRuntimeBridge({
             const now = Date.now();
             if (shouldShowRuntimeSyncErrorToast(lastRuntimeSyncErrorToastRef.current, errorMessage, now)) {
                 showToast(
-                    t('errors.runtimeStateReadFailed', { defaultValue: 'Failed to read runtime state' }),
+                    tRef.current('errors.runtimeStateReadFailed', { defaultValue: 'Failed to read runtime state' }),
                     'error',
                 );
                 lastRuntimeSyncErrorToastRef.current = {

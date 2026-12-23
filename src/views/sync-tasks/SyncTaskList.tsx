@@ -299,7 +299,6 @@ function SyncTaskList({
                       type="button"
                       onClick={() => onToggleWatchMode(task)}
                       disabled={watchTogglePendingIds.has(task.id)}
-                      aria-pressed={watchingTaskIds.has(task.id)}
                       aria-label={
                         (task.watchMode ?? false)
                           ? t('syncTasks.watchToggleOff')

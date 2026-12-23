@@ -466,7 +466,7 @@ export function useSyncTaskFormController({
         );
       }
     },
-    [showToast],
+    [showToast, t],
   );
 
   const browseSourceSubPath = useCallback(async () => {
@@ -635,7 +635,7 @@ export function useSyncTaskFormController({
         );
       }
     },
-    [showToast, updateExtraSource],
+    [showToast, t, updateExtraSource],
   );
 
   const browseExtraSourceSubPath = useCallback(

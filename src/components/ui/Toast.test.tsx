@@ -50,37 +50,56 @@ describe('ToastProvider', () => {
     vi.useRealTimers();
   });
 
-  it('keeps a labelled polite live region mounted before any toast appears', () => {
+  it('keeps both live regions mounted and empty before any toast appears', () => {
     renderToasts();
 
-    const region = screen.getByRole('region', { name: 'Notifications' });
-    expect(region).toHaveAttribute('aria-live', 'polite');
-    expect(region).toBeEmptyDOMElement();
+    const polite = screen.getByRole('status');
+    const assertive = screen.getByRole('alert');
+    expect(polite).toHaveAttribute('aria-live', 'polite');
+    expect(assertive).toHaveAttribute('aria-live', 'assertive');
+    expect(polite).toBeEmptyDOMElement();
+    expect(assertive).toBeEmptyDOMElement();
+    expect(screen.getByRole('region', { name: 'Notifications' })).toBeEmptyDOMElement();
   });
 
-  it('adds success and info toasts to the polite region without interrupting', () => {
+  it('announces success and info toasts politely, without interrupting', () => {
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'success' }));
     fireEvent.click(screen.getByRole('button', { name: 'info' }));
 
+    const polite = screen.getByRole('status');
+    expect(Array.from(polite.children).map((node) => node.textContent)).toEqual([
+      'Saved',
+      'Heads up',
+    ]);
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+
     const region = screen.getByRole('region', { name: 'Notifications' });
-    expect(region).toHaveTextContent('Saved');
-    expect(region).toHaveTextContent('Heads up');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(region.querySelector('[data-toast-type="info"]')).toHaveTextContent('Heads up');
   });
 
-  it('announces error and warning toasts as alerts', () => {
+  it('announces error and warning toasts assertively, message only', () => {
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'error' }));
     fireEvent.click(screen.getByRole('button', { name: 'warning' }));
 
-    const alerts = screen.getAllByRole('alert');
-    expect(alerts.map((node) => node.textContent)).toEqual([
+    const assertive = screen.getByRole('alert');
+    expect(Array.from(assertive.children).map((node) => node.textContent)).toEqual([
       'Disk full',
       'Target will be created',
     ]);
-    expect(alerts[0]).toHaveAttribute('aria-atomic', 'true');
+    // The dismiss button's name must not be part of the announcement.
+    expect(assertive.querySelector('button')).toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('does not put a second live region on the visible toasts', () => {
+    renderToasts();
+    fireEvent.click(screen.getByRole('button', { name: 'error' }));
+
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region).not.toHaveAttribute('aria-live');
+    expect(region.querySelector('[role="alert"], [role="status"], [aria-live]')).toBeNull();
   });
 
   it('gives the dismiss button an accessible name and removes the toast', async () => {
@@ -89,7 +108,8 @@ describe('ToastProvider', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
 
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('alert')).toBeEmptyDOMElement());
+    expect(screen.getByRole('region', { name: 'Notifications' })).toBeEmptyDOMElement();
   });
 
   it('dismisses a toast automatically after four seconds', () => {

@@ -4539,27 +4539,45 @@ mod tests {
                 reports it as a target-newer conflict instead of re-copying it (copy_file_chunked \
                 writes in place, no temp file + rename)"]
     async fn interrupted_copy_is_recopied_on_next_run() -> Result<()> {
+        const BIG: usize = 4 * 1024 * 1024;
         let source = TempDir::new()?;
         let target = TempDir::new()?;
-        let full = vec![0x5Au8; 1000];
+        let full = vec![0x5Au8; BIG];
         write_pinned(source.path(), "clip.bin", &full, AUDIT_OLD_MTIME).await?;
-        // 중단된 복사: 앞부분만 쓰였고 수정 시각은 복사 시각(지금)이다.
-        write_file(target.path(), "clip.bin", &full[..300]).await?;
         let engine = engine_for(&source, &target);
         let options = SyncOptions::default();
-
-        let (plan, conflicts) = engine
-            .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
-            .await?;
-        assert!(
-            conflicts.is_empty(),
-            "truncated leftover is not a user edit"
-        );
+        let plan = engine.compare_dirs(&options).await?;
         assert_eq!(plan.files_to_copy, 1);
-        engine
-            .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
-            .await?;
-        assert_eq!(fs::read(target.path().join("clip.bin")).await?, full);
+
+        // 실제 복사를 파일 중간에서 끊는다 (앱의 취소와 같은 방식: 복사 future를 버린다).
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        let outcome = tokio::select! {
+            biased;
+            _ = token.cancelled() => None,
+            result = engine.sync_files_from_dry_run(
+                &plan,
+                &options,
+                |progress| {
+                    if progress.bytes_copied_current_file >= 1024 * 1024 {
+                        cancel.cancel();
+                    }
+                },
+                |_| {},
+            ) => Some(result),
+        };
+        assert!(outcome.is_none(), "copy must be interrupted mid-file");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        // 사용자가 아무것도 건드리지 않고 다시 실행하면 그 파일이 완성되어야 한다.
+        engine.sync_files(&options, |_| {}, |_| {}).await?;
+        let copied = fs::read(target.path().join("clip.bin")).await?;
+        assert!(
+            copied == full,
+            "interrupted file must be completed by the next run, got {} of {} bytes",
+            copied.len(),
+            full.len()
+        );
         Ok(())
     }
 
@@ -5002,8 +5020,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "BUG: an orphan symlink to a directory inside the target makes delete_orphan_paths \
-                run remove_dir_all on the real (in-sync) directory; the link is also listed with \
-                is_dir = true"]
+                run remove_dir_all on the real (in-sync) directory"]
     async fn deleting_orphan_directory_symlink_keeps_the_real_directory() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;
@@ -5024,6 +5041,23 @@ mod tests {
             target.path().join("album/a.jpg").exists(),
             "the real directory must survive deleting a link to it"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: find_orphan_files lists an orphan symlink to a directory with is_dir = true, \
+                so the UI presents the link as a folder"]
+    async fn orphan_directory_symlink_is_not_listed_as_a_directory() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        std::os::unix::fs::symlink(target.path().join("album"), target.path().join("shortcut"))?;
+        let engine = engine_for(&source, &target);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        assert_eq!(orphans.len(), 1);
+        assert_eq!(orphans[0].path, PathBuf::from("shortcut"));
         assert!(!orphans[0].is_dir, "a symlink is not a directory");
         Ok(())
     }
