@@ -2848,4 +2848,393 @@ mod tests {
         let updated = apply_sync_task_update(task, &set).expect("update");
         assert_eq!(updated.save_rule_id.as_deref(), Some("camera-by-date"));
     }
+
+    // --- 누락 테스트 감사에서 더한 테스트: 손상된 파일·읽기 오류·이전 형식 파일 ---
+
+    fn store_in(dir: &tempfile::TempDir) -> ConfigStore {
+        ConfigStore::from_config_dir(dir.path().join("config"))
+    }
+
+    fn assert_parse_error(error: ConfigStoreError, path: &Path, raw: &str) {
+        match error {
+            ConfigStoreError::ParseError {
+                file_path,
+                raw_content,
+                line,
+                message,
+                ..
+            } => {
+                assert_eq!(file_path, path.to_string_lossy());
+                assert_eq!(raw_content, raw);
+                assert!(line.is_some(), "parse error should carry a line number");
+                assert!(!message.is_empty());
+            }
+            other => panic!("expected ParseError, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn corrupt_config_files_report_parse_error_and_are_left_untouched() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+
+        let corrupt_settings = "language: ko\ntheme: [unclosed\nmaxLogLines: 500\n";
+        fs::write(store.settings_file_path(), corrupt_settings).unwrap();
+        assert_parse_error(
+            store.load_settings().unwrap_err(),
+            &store.settings_file_path(),
+            corrupt_settings,
+        );
+
+        // 문법은 맞지만 타입이 틀린 값.
+        let wrong_type = "language: ko\nmaxLogLines: many\n";
+        fs::write(store.settings_file_path(), wrong_type).unwrap();
+        assert_parse_error(
+            store.load_settings().unwrap_err(),
+            &store.settings_file_path(),
+            wrong_type,
+        );
+        // 손상된 파일을 기본값으로 덮어쓰면 사용자가 고칠 기회를 잃는다.
+        assert_eq!(
+            fs::read_to_string(store.settings_file_path()).unwrap(),
+            wrong_type
+        );
+
+        let corrupt_tasks = "- id: task-1\n  name: Card\n  source: /src\n";
+        fs::write(store.tasks_file_path(), corrupt_tasks).unwrap();
+        assert_parse_error(
+            store.load_tasks().unwrap_err(),
+            &store.tasks_file_path(),
+            corrupt_tasks,
+        );
+        assert_parse_error(
+            store.read_tasks().unwrap_err(),
+            &store.tasks_file_path(),
+            corrupt_tasks,
+        );
+        assert_eq!(
+            fs::read_to_string(store.tasks_file_path()).unwrap(),
+            corrupt_tasks
+        );
+
+        let corrupt_sets = "sets: not-a-list\n";
+        fs::write(store.exclusion_sets_file_path(), corrupt_sets).unwrap();
+        assert_parse_error(
+            store.load_exclusion_sets().unwrap_err(),
+            &store.exclusion_sets_file_path(),
+            corrupt_sets,
+        );
+        assert_eq!(
+            fs::read_to_string(store.exclusion_sets_file_path()).unwrap(),
+            corrupt_sets
+        );
+
+        let corrupt_templates = "- id: custom\n  rules: 3\n";
+        fs::write(store.save_rule_templates_file_path(), corrupt_templates).unwrap();
+        assert_parse_error(
+            store.load_save_rule_templates().unwrap_err(),
+            &store.save_rule_templates_file_path(),
+            corrupt_templates,
+        );
+        assert_eq!(
+            fs::read_to_string(store.save_rule_templates_file_path()).unwrap(),
+            corrupt_templates
+        );
+    }
+
+    #[test]
+    fn parse_error_serializes_with_type_tag_for_the_frontend() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+        fs::write(store.settings_file_path(), "theme: purple\n").unwrap();
+
+        let error = store.load_settings().unwrap_err();
+        let payload: serde_json::Value =
+            serde_json::from_str(&error.to_tauri_error_string()).unwrap();
+        assert_eq!(payload["type"], "PARSE_ERROR");
+        assert_eq!(payload["raw_content"], "theme: purple\n");
+        assert_eq!(
+            payload["file_path"],
+            store.settings_file_path().to_string_lossy().as_ref()
+        );
+        assert_eq!(payload["message"], error.message());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_config_file_reports_io_error_and_is_not_replaced_by_defaults() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+        let path = store.settings_file_path();
+        fs::write(&path, "language: ko\n").unwrap();
+
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let settings_result = store.load_settings();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+
+        match settings_result.unwrap_err() {
+            ConfigStoreError::IoError { message, file_path } => {
+                assert!(message.contains("Failed to read config file"));
+                assert_eq!(file_path.as_deref(), Some(path.to_string_lossy().as_ref()));
+            }
+            other => panic!("expected IoError, got {other:?}"),
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), "language: ko\n");
+
+        let tasks_path = store.tasks_file_path();
+        fs::write(&tasks_path, "[]\n").unwrap();
+        fs::set_permissions(&tasks_path, fs::Permissions::from_mode(0o000)).unwrap();
+        let read_result = store.read_tasks();
+        let load_result = store.load_tasks();
+        fs::set_permissions(&tasks_path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(
+            read_result.unwrap_err(),
+            ConfigStoreError::IoError { .. }
+        ));
+        assert!(matches!(
+            load_result.unwrap_err(),
+            ConfigStoreError::IoError { .. }
+        ));
+        assert_eq!(fs::read_to_string(&tasks_path).unwrap(), "[]\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_config_dir_reports_io_error_instead_of_panicking() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+
+        fs::set_permissions(store.config_dir(), fs::Permissions::from_mode(0o555)).unwrap();
+        let load_result = store.load_settings();
+        let save_result = store.save_tasks(&[]);
+        fs::set_permissions(store.config_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(matches!(
+            load_result.unwrap_err(),
+            ConfigStoreError::IoError { .. }
+        ));
+        assert!(matches!(
+            save_result.unwrap_err(),
+            ConfigStoreError::IoError { .. }
+        ));
+        assert!(!store.settings_file_path().exists());
+        assert!(!store.tasks_file_path().exists());
+    }
+
+    #[test]
+    fn missing_or_blank_files_are_created_with_defaults() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        // 설정 폴더 자체가 없는 첫 실행.
+        assert!(!store.config_dir().exists());
+
+        let settings = store.load_settings().unwrap();
+        assert_eq!(settings.language, "en");
+        assert_eq!(settings.theme, ThemeMode::System);
+        assert!(settings.notifications);
+        assert_eq!(settings.max_log_lines, DEFAULT_MAX_LOG_LINES);
+        assert_eq!(settings.close_action, CloseAction::Quit);
+        assert_eq!(settings.update_channel, UpdateChannel::Stable);
+        assert!(!settings.mcp_enabled);
+        assert!(settings.mcp_auth_token.is_some());
+        assert!(store.load_tasks().unwrap().is_empty());
+        assert_eq!(store.load_exclusion_sets().unwrap().len(), 3);
+        assert_eq!(
+            store.load_save_rule_templates().unwrap().len(),
+            save_rules::built_in_templates().len()
+        );
+        for path in [
+            store.settings_file_path(),
+            store.tasks_file_path(),
+            store.exclusion_sets_file_path(),
+            store.save_rule_templates_file_path(),
+        ] {
+            assert!(path.exists(), "{path:?} should be created");
+        }
+
+        // 내용이 빈(공백만 있는) 파일도 기본값으로 채운다.
+        fs::write(store.settings_file_path(), " \n\t\n").unwrap();
+        fs::write(store.tasks_file_path(), "\n").unwrap();
+        fs::write(store.exclusion_sets_file_path(), "").unwrap();
+        assert_eq!(store.load_settings().unwrap().language, "en");
+        assert!(store.read_tasks().unwrap().is_empty());
+        assert!(store.load_tasks().unwrap().is_empty());
+        assert_eq!(store.load_exclusion_sets().unwrap().len(), 3);
+        assert!(fs::read_to_string(store.settings_file_path())
+            .unwrap()
+            .contains("language: en"));
+    }
+
+    #[test]
+    fn old_settings_file_keeps_its_values_and_backfills_new_fields() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+        // 초기 버전이 쓴 파일: 이후 추가된 필드가 없고, 지금은 쓰지 않는 필드가 남아 있다.
+        fs::write(
+            store.settings_file_path(),
+            "language: ko\ntheme: dark\nnotifications: false\nremovedLegacyOption: true\n",
+        )
+        .unwrap();
+
+        let settings = store.load_settings().unwrap();
+        assert_eq!(settings.language, "ko");
+        assert_eq!(settings.theme, ThemeMode::Dark);
+        assert!(!settings.notifications);
+        assert!(matches!(settings.data_unit_system, DataUnitSystem::Binary));
+        assert_eq!(settings.max_log_lines, DEFAULT_MAX_LOG_LINES);
+        assert_eq!(settings.close_action, CloseAction::Quit);
+        assert_eq!(settings.update_channel, UpdateChannel::Stable);
+        assert_eq!(settings.state_location, "");
+        assert_eq!(settings.state_location_bookmark, None);
+        assert!(!settings.mcp_enabled);
+
+        let persisted = fs::read_to_string(store.settings_file_path()).unwrap();
+        assert!(persisted.contains("language: ko"));
+        assert!(persisted.contains("theme: dark"));
+        assert!(persisted.contains("maxLogLines:"));
+        assert!(persisted.contains("updateChannel: stable"));
+        assert!(!persisted.contains("removedLegacyOption"));
+    }
+
+    #[test]
+    fn loading_unchanged_settings_is_stable_and_does_not_rewrite_the_file() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        let first = store.load_settings().unwrap();
+        let path = store.settings_file_path();
+        let before = fs::read_to_string(&path).unwrap();
+        let pinned = filetime::FileTime::from_unix_time(1_700_000_000, 0);
+        filetime::set_file_mtime(&path, pinned).unwrap();
+
+        let second = store.load_settings().unwrap();
+
+        // 토큰이 매번 새로 만들어지면 실행 중인 MCP 클라이언트 인증이 끊긴다.
+        assert_eq!(first.mcp_auth_token, second.mcp_auth_token);
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        assert_eq!(
+            filetime::FileTime::from_last_modification_time(&fs::metadata(&path).unwrap()),
+            pinned,
+            "unchanged settings must not be rewritten"
+        );
+    }
+
+    #[test]
+    fn blank_settings_bookmark_and_token_are_normalized_on_load() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+        fs::write(
+            store.settings_file_path(),
+            "language: en\nstateLocationBookmark: '   '\nmcpAuthToken: '  '\n",
+        )
+        .unwrap();
+
+        let settings = store.load_settings().unwrap();
+        assert_eq!(settings.state_location_bookmark, None);
+        let token = settings.mcp_auth_token.expect("blank token is regenerated");
+        assert!(token.starts_with("swmcp_"));
+    }
+
+    #[test]
+    fn minimal_legacy_task_record_loads_with_defaults_and_round_trips() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        fs::create_dir_all(store.config_dir()).unwrap();
+        fs::write(
+            store.tasks_file_path(),
+            "- id: task-1\n  name: Card import\n  source: /Volumes/CARD\n  target: /Users/me/Photos\n  unknownOldField: 1\n",
+        )
+        .unwrap();
+
+        let tasks = store.load_tasks().unwrap();
+        assert_eq!(tasks.len(), 1);
+        let task = &tasks[0];
+        assert_eq!(task.id, "task-1");
+        assert_eq!(task.source, "/Volumes/CARD");
+        assert!(!task.checksum_mode);
+        assert!(task.verify_after_copy, "verify defaults to on");
+        assert!(!task.watch_mode);
+        assert!(!task.auto_unmount);
+        assert!(!task.skip_previously_copied);
+        assert_eq!(task.source_type, None);
+        assert_eq!(task.save_rule_id, None);
+        assert!(task.exclusion_sets.is_empty());
+        assert!(task.extra_sources.is_empty());
+        assert!(task.recurring_schedules.is_empty());
+
+        // 정규화된 내용이 다시 쓰이고, 그 파일을 다시 읽어도 같은 결과가 나온다.
+        let persisted = fs::read_to_string(store.tasks_file_path()).unwrap();
+        assert!(persisted.contains("verifyAfterCopy: true"));
+        assert!(!persisted.contains("unknownOldField"));
+        let reloaded = store.load_tasks().unwrap();
+        assert_eq!(reloaded.len(), 1);
+        assert_eq!(reloaded[0].name, "Card import");
+        assert_eq!(fs::read_to_string(store.tasks_file_path()).unwrap(), persisted);
+    }
+
+    #[test]
+    fn settings_patch_changes_only_provided_fields_in_both_apply_paths() {
+        let mut base = default_settings();
+        base.language = "ko".to_string();
+        base.state_location_bookmark = Some("bookmark-data".to_string());
+        base.mcp_auth_token = Some("swmcp_existing".to_string());
+
+        let untouched = apply_settings_patch(base.clone(), SettingsPatch::default());
+        assert_eq!(untouched.language, "ko");
+        assert_eq!(
+            untouched.state_location_bookmark.as_deref(),
+            Some("bookmark-data")
+        );
+
+        let patch = SettingsPatch {
+            theme: Some(ThemeMode::Dark),
+            max_log_lines: Some(123),
+            // 빈 북마크는 "지우기"다.
+            state_location_bookmark: Some("  ".to_string()),
+            update_channel: Some(UpdateChannel::Beta),
+            ..SettingsPatch::default()
+        };
+        let mut via_method = base.clone();
+        patch.apply_to(&mut via_method);
+        let via_function = apply_settings_patch(base, patch);
+
+        for patched in [&via_method, &via_function] {
+            assert_eq!(patched.language, "ko");
+            assert_eq!(patched.theme, ThemeMode::Dark);
+            assert_eq!(patched.max_log_lines, 123);
+            assert_eq!(patched.state_location_bookmark, None);
+            assert_eq!(patched.update_channel, UpdateChannel::Beta);
+            assert!(patched.notifications);
+            // 패치로는 인증 토큰을 바꿀 수 없다.
+            assert_eq!(patched.mcp_auth_token.as_deref(), Some("swmcp_existing"));
+        }
+    }
+
+    #[test]
+    fn atomic_save_replaces_file_and_leaves_no_temp_files_behind() {
+        let temp = tempdir().unwrap();
+        let store = store_in(&temp);
+        let mut settings = store.load_settings().unwrap();
+        settings.language = "ja".to_string();
+        store.save_settings(&settings).unwrap();
+        settings.language = "ko".to_string();
+        store.save_settings(&settings).unwrap();
+
+        assert_eq!(store.load_settings().unwrap().language, "ko");
+        let mut names: Vec<String> = fs::read_dir(store.config_dir())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec![SETTINGS_FILE_NAME.to_string()]);
+    }
 }

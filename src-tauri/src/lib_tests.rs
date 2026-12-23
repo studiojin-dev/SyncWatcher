@@ -4557,6 +4557,74 @@ mod integration_tests {
     }
 
     #[tokio::test]
+    async fn test_preflight_target_path_reports_ready_missing_and_non_directory_targets() {
+        let base = tempdir().expect("tempdir should be created");
+
+        let ready = preflight_target_path(base.path(), false)
+            .await
+            .expect("existing directory is ready");
+        assert_eq!(ready.kind, TargetPreflightKind::Ready);
+        assert_eq!(ready.path, base.path().display().to_string());
+
+        // Dry Run은 없는 타깃을 만들지 않고 "만들 예정"으로만 알린다.
+        let missing = base.path().join("not/yet");
+        let planned = preflight_target_path(&missing, false)
+            .await
+            .expect("dry-run preflight should allow a missing directory");
+        assert_eq!(planned.kind, TargetPreflightKind::WillCreateDirectory);
+        assert!(!missing.exists());
+        assert!(!base.path().join("not").exists());
+
+        let file = base.path().join("backup.txt");
+        std::fs::write(&file, b"file").expect("file should be written");
+        for create_missing in [false, true] {
+            let error = preflight_target_path(&file, create_missing)
+                .await
+                .expect_err("a file cannot be a sync target");
+            assert!(error.contains("Target path exists but is not a directory"));
+        }
+        // 타깃 경로 중간에 파일이 있으면 폴더를 만들 수 없다.
+        let error = preflight_target_path(&file.join("child"), true)
+            .await
+            .expect_err("cannot create a directory below a file");
+        assert!(
+            error.contains("Failed to access target path")
+                || error.contains("Failed to create target directory"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(std::fs::read(&file).expect("file should remain"), b"file");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_preflight_target_path_reports_permission_errors() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = tempdir().expect("tempdir should be created");
+        let locked = base.path().join("locked");
+        std::fs::create_dir(&locked).expect("dir should be created");
+
+        // 쓰기 금지 폴더 아래에는 타깃을 만들 수 없다.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555))
+            .expect("permissions should change");
+        let create_result = preflight_target_path(&locked.join("backup"), true).await;
+        // 검색 권한도 없으면 타깃이 있는지조차 확인할 수 없다.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+            .expect("permissions should change");
+        let access_result = preflight_target_path(&locked.join("backup"), true).await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
+            .expect("permissions should be restored");
+
+        let create_error = create_result.expect_err("creation should be denied");
+        assert!(create_error.contains("Failed to create target directory"));
+        assert!(create_error.contains("Permission denied"));
+        let access_error = access_result.expect_err("access should be denied");
+        assert!(access_error.contains("Failed to access target path"));
+        assert!(access_error.contains("Permission denied"));
+        assert!(!locked.join("backup").exists());
+    }
+
+    #[tokio::test]
     async fn test_sync_dry_run_internal_cleans_up_cancel_token_on_error() {
         let state = build_app_state();
         let base = tempdir().expect("tempdir should be created");

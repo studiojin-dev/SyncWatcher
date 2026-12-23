@@ -731,4 +731,137 @@ mod tests {
         assert_eq!(template.rules[0].folder, "RAW");
         assert_eq!(template.rules[0].file_name, "{name}.{ext}");
     }
+
+    // --- 누락 테스트 감사에서 더한 테스트 ---
+
+    fn dated_template(date_source: DateSource) -> SaveRuleTemplateRecord {
+        let mut template = template_with_rules(vec![SaveRule {
+            categories: Vec::new(),
+            extensions: Vec::new(),
+            folder: "{yyyy}-{MM}-{dd}".to_string(),
+            file_name: "{HH}{mm}{ss}_{name}.{ext}".to_string(),
+        }]);
+        template.date_source = date_source;
+        template
+    }
+
+    fn write_raw_with_capture(dir: &Path, name: &str, capture: Option<&str>) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(
+            &path,
+            TiffBuilder {
+                little_endian: true,
+                date_time_original: capture.map(ToString::to_string),
+                ..TiffBuilder::default()
+            }
+            .build(),
+        )
+        .unwrap();
+        path
+    }
+
+    #[test]
+    fn modified_date_source_ignores_exif_capture_time() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let raw = write_raw_with_capture(dir.path(), "DSC00001.ARW", Some("2025:03:04 05:06:07"));
+        let modified = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        // 시간대에 따라 날짜가 달라지므로 기대값도 같은 변환으로 만든다.
+        let expected = metadata::system_time_to_local_naive(modified)
+            .unwrap()
+            .format("%Y-%m-%d/%H%M%S_DSC00001.ARW")
+            .to_string();
+
+        let by_modified = SaveRuleMapper::new(&dated_template(DateSource::Modified)).unwrap();
+        assert_eq!(
+            by_modified
+                .map(&raw, Path::new("DSC00001.ARW"), Some(modified))
+                .target_relative,
+            PathBuf::from(&expected)
+        );
+
+        let by_capture = SaveRuleMapper::new(&dated_template(DateSource::Capture)).unwrap();
+        assert_eq!(
+            by_capture
+                .map(&raw, Path::new("DSC00001.ARW"), Some(modified))
+                .target_relative,
+            PathBuf::from("2025-03-04/050607_DSC00001.ARW")
+        );
+    }
+
+    #[test]
+    fn capture_date_source_falls_back_to_modified_time_without_usable_exif() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let modified = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let expected_folder = metadata::system_time_to_local_naive(modified)
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        let mapper = SaveRuleMapper::new(&dated_template(DateSource::Capture)).unwrap();
+
+        // 카메라 시계가 설정되지 않은 파일, EXIF 날짜가 없는 파일, 읽을 수 없는 파일.
+        let unset_clock =
+            write_raw_with_capture(dir.path(), "UNSET.ARW", Some("0000:00:00 00:00:00"));
+        let no_date = write_raw_with_capture(dir.path(), "NODATE.ARW", None);
+        let garbage = dir.path().join("GARBAGE.ARW");
+        std::fs::write(&garbage, b"not a tiff").unwrap();
+        let missing = dir.path().join("MISSING.ARW");
+
+        for path in [unset_clock, no_date, garbage, missing] {
+            let relative = PathBuf::from(path.file_name().unwrap());
+            let mapped = mapper.map(&path, &relative, Some(modified));
+            assert_eq!(
+                mapped.target_relative.parent().unwrap(),
+                Path::new(&expected_folder),
+                "file {relative:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn capture_date_is_used_as_recorded_across_midnight() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mapper = SaveRuleMapper::new(&dated_template(DateSource::Capture)).unwrap();
+        // 자정 직전·직후에 찍은 두 장은 수정 시각과 상관없이 각자의 촬영 날짜 폴더로 간다.
+        let modified = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let before = write_raw_with_capture(dir.path(), "A.ARW", Some("2026:12:31 23:59:59"));
+        let after = write_raw_with_capture(dir.path(), "B.ARW", Some("2027:01:01 00:00:00"));
+        assert_eq!(
+            mapper
+                .map(&before, Path::new("A.ARW"), Some(modified))
+                .target_relative,
+            PathBuf::from("2026-12-31/235959_A.ARW")
+        );
+        assert_eq!(
+            mapper
+                .map(&after, Path::new("B.ARW"), Some(modified))
+                .target_relative,
+            PathBuf::from("2027-01-01/000000_B.ARW")
+        );
+    }
+
+    #[test]
+    fn built_in_date_presets_render_fixed_iso_style_dates() {
+        // 날짜 형식은 로캘과 무관하게 고정이다: 폴더 YYYY-MM-DD, 파일명 YYYYMMDD_HHMMSS.
+        let preview = |id: &str| {
+            let template = built_in_templates()
+                .into_iter()
+                .find(|template| template.id == id)
+                .unwrap();
+            preview_template(&template).unwrap()
+        };
+        let by_date = preview(PRESET_CAMERA_BY_DATE);
+        assert_eq!(by_date[0].target_path, "2026/2026-10-22/DSC00001.ARW");
+        assert_eq!(by_date[3].target_path, "2026/2026-10-22/C0001.MP4");
+        let by_type = preview(PRESET_CAMERA_BY_TYPE);
+        assert_eq!(by_type[0].target_path, "RAW/DSC00001.ARW");
+        assert_eq!(by_type[1].target_path, "Photo/DSC00001.JPG");
+        let dated = preview(PRESET_CAMERA_DATED_FILENAMES);
+        assert_eq!(
+            dated[3].target_path,
+            "2026-10-22/Video/20261022_140355_C0001.MP4"
+        );
+        // 메타데이터·기타 파일은 이름을 바꾸지 않는다.
+        assert_eq!(dated[5].target_path, "2026-10-22/Metadata/C0001M01.XML");
+        assert_eq!(dated[6].target_path, "2026-10-22/Other/notes/shotlist.pdf");
+    }
 }

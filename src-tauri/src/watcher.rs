@@ -259,6 +259,10 @@ fn run_debounce_loop<F>(
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     // 타임아웃: 수집된 이벤트 처리 및 루프 종료
+                    // 대기 중에 감시가 멈췄으면 모아 둔 이벤트를 전달하지 않는다.
+                    if cancellation_token.is_cancelled() {
+                        return;
+                    }
                     if !paths.is_empty() {
                         let collected_paths: Vec<PathBuf> = paths.drain().collect();
                         let synthetic_event = Event {
@@ -362,6 +366,284 @@ mod tests {
             sources.get("test-task"),
             Some(&source_path.to_string_lossy().to_string())
         );
+    }
+
+    // --- 누락 테스트 감사에서 더한 테스트 ---
+
+    struct DebounceHarness {
+        input: Option<mpsc::Sender<Event>>,
+        output: mpsc::Receiver<Event>,
+        token: CancellationToken,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl DebounceHarness {
+        fn start(debounce: Duration) -> Self {
+            let (input_tx, input_rx) = mpsc::channel();
+            let (output_tx, output_rx) = mpsc::channel();
+            let token = CancellationToken::new();
+            let token_clone = token.clone();
+            let handle = std::thread::spawn(move || {
+                run_debounce_loop(input_rx, debounce, token_clone, move |event| {
+                    let _ = output_tx.send(event);
+                });
+            });
+            Self {
+                input: Some(input_tx),
+                output: output_rx,
+                token,
+                handle: Some(handle),
+            }
+        }
+
+        fn send(&self, kind: EventKind, paths: &[&str]) {
+            self.input
+                .as_ref()
+                .unwrap()
+                .send(Event {
+                    kind,
+                    paths: paths.iter().map(PathBuf::from).collect(),
+                    attrs: Default::default(),
+                })
+                .unwrap();
+        }
+
+        fn finish(mut self) {
+            self.token.cancel();
+            self.input.take();
+            self.handle.take().unwrap().join().unwrap();
+        }
+    }
+
+    fn create_kind() -> EventKind {
+        EventKind::Create(notify::event::CreateKind::File)
+    }
+
+    fn modify_kind() -> EventKind {
+        EventKind::Modify(notify::event::ModifyKind::Any)
+    }
+
+    fn remove_kind() -> EventKind {
+        EventKind::Remove(notify::event::RemoveKind::File)
+    }
+
+    #[test]
+    fn separate_bursts_produce_separate_callbacks() {
+        let harness = DebounceHarness::start(Duration::from_millis(60));
+
+        harness.send(create_kind(), &["/tmp/watch/first.txt"]);
+        let first = harness
+            .output
+            .recv_timeout(Duration::from_secs(2))
+            .expect("first burst should be delivered");
+        assert_eq!(first.paths, vec![PathBuf::from("/tmp/watch/first.txt")]);
+
+        harness.send(remove_kind(), &["/tmp/watch/second.txt"]);
+        let second = harness
+            .output
+            .recv_timeout(Duration::from_secs(2))
+            .expect("second burst should be delivered");
+        // 앞 묶음의 경로가 다음 묶음에 다시 섞이지 않는다.
+        assert_eq!(second.paths, vec![PathBuf::from("/tmp/watch/second.txt")]);
+        assert!(matches!(second.kind, EventKind::Remove(_)));
+
+        harness.finish();
+    }
+
+    #[test]
+    fn burst_dedupes_paths_and_reports_last_event_kind() {
+        let harness = DebounceHarness::start(Duration::from_millis(150));
+
+        harness.send(create_kind(), &["/tmp/watch/a.txt"]);
+        harness.send(modify_kind(), &["/tmp/watch/a.txt", "/tmp/watch/b.txt"]);
+        harness.send(remove_kind(), &["/tmp/watch/b.txt"]);
+
+        let event = harness
+            .output
+            .recv_timeout(Duration::from_secs(2))
+            .expect("burst should be delivered once");
+        let mut paths = event.paths.clone();
+        paths.sort();
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("/tmp/watch/a.txt"),
+                PathBuf::from("/tmp/watch/b.txt")
+            ]
+        );
+        assert!(matches!(event.kind, EventKind::Remove(_)));
+        assert!(harness
+            .output
+            .recv_timeout(Duration::from_millis(300))
+            .is_err());
+
+        harness.finish();
+    }
+
+    #[test]
+    fn event_without_paths_does_not_trigger_callback() {
+        let harness = DebounceHarness::start(Duration::from_millis(50));
+        harness.send(modify_kind(), &[]);
+        assert!(harness
+            .output
+            .recv_timeout(Duration::from_millis(300))
+            .is_err());
+        harness.finish();
+    }
+
+    #[test]
+    fn loop_exits_when_sender_disconnects() {
+        let mut harness = DebounceHarness::start(Duration::from_millis(50));
+        // 감시자가 내려가면(송신자 drop) 취소 없이도 스레드가 끝나야 한다.
+        harness.input.take();
+        harness.handle.take().unwrap().join().unwrap();
+        assert!(harness.output.try_recv().is_err());
+    }
+
+    #[test]
+    fn cancelled_before_events_never_calls_back() {
+        let harness = DebounceHarness::start(Duration::from_millis(50));
+        harness.token.cancel();
+        // 취소 확인은 대기 주기마다 일어나므로 한 주기 넘게 기다린 뒤 이벤트를 보낸다.
+        std::thread::sleep(Duration::from_millis(120));
+        let _ = harness.input.as_ref().unwrap().send(Event {
+            kind: modify_kind(),
+            paths: vec![PathBuf::from("/tmp/watch/late.txt")],
+            attrs: Default::default(),
+        });
+        assert!(harness
+            .output
+            .recv_timeout(Duration::from_millis(300))
+            .is_err());
+        harness.finish();
+    }
+
+    #[test]
+    fn cancel_during_debounce_window_drops_pending_events() {
+        let harness = DebounceHarness::start(Duration::from_millis(300));
+        harness.send(modify_kind(), &["/tmp/watch/pending.txt"]);
+        // 루프가 이벤트를 받고 디바운스 대기에 들어간 뒤 감시를 멈춘다.
+        std::thread::sleep(Duration::from_millis(60));
+        harness.token.cancel();
+        assert!(
+            harness
+                .output
+                .recv_timeout(Duration::from_millis(900))
+                .is_err(),
+            "a stopped watcher must not fire a change callback"
+        );
+        harness.finish();
+    }
+
+    #[test]
+    fn watch_event_maps_notify_kinds_and_paths() {
+        let cases = [
+            (create_kind(), "create"),
+            (modify_kind(), "modify"),
+            (remove_kind(), "remove"),
+            (EventKind::Any, "other"),
+            (
+                EventKind::Access(notify::event::AccessKind::Any),
+                "other",
+            ),
+        ];
+        for (kind, expected) in cases {
+            let event = Event {
+                kind,
+                paths: vec![
+                    PathBuf::from("/Volumes/CARD/DCIM/DSC1.JPG"),
+                    PathBuf::from("/Volumes/CARD/.DS_Store"),
+                ],
+                attrs: Default::default(),
+            };
+            let watch_event = WatchEvent::from_notify_event("task-1".to_string(), &event);
+            assert_eq!(watch_event.task_id, "task-1");
+            assert_eq!(watch_event.event_type, expected);
+            assert_eq!(
+                watch_event.paths,
+                vec![
+                    "/Volumes/CARD/DCIM/DSC1.JPG".to_string(),
+                    "/Volumes/CARD/.DS_Store".to_string()
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn start_watching_missing_path_fails_and_registers_nothing() {
+        let mut manager = WatcherManager::new();
+        let temp = tempfile::tempdir().unwrap();
+        let missing = temp.path().join("unplugged-card");
+
+        let result = manager.start_watching("task".to_string(), missing, |_| {});
+
+        assert!(result.is_err());
+        assert!(!manager.is_watching("task"));
+        assert!(manager.get_watching_tasks().is_empty());
+    }
+
+    #[test]
+    fn restart_replaces_paths_and_stop_all_clears_everything() {
+        let mut manager = WatcherManager::new();
+        let primary = tempfile::tempdir().unwrap();
+        let slot_b = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+
+        manager
+            .start_watching_paths(
+                "multi".to_string(),
+                primary.path().to_path_buf(),
+                vec![slot_b.path().to_path_buf()],
+                |_| {},
+            )
+            .unwrap();
+        assert_eq!(
+            manager.get_watching_task_extra_paths().get("multi"),
+            Some(&vec![slot_b.path().to_string_lossy().to_string()])
+        );
+
+        // 같은 작업을 다시 시작하면 이전 감시(추가 소스 포함)가 새 것으로 바뀐다.
+        manager
+            .start_watching("multi".to_string(), other.path().to_path_buf(), |_| {})
+            .unwrap();
+        assert_eq!(manager.get_watching_tasks(), vec!["multi".to_string()]);
+        assert_eq!(
+            manager.get_watching_task_sources().get("multi"),
+            Some(&other.path().to_string_lossy().to_string())
+        );
+        assert_eq!(
+            manager.get_watching_task_extra_paths().get("multi"),
+            Some(&Vec::new())
+        );
+
+        manager
+            .start_watching("second".to_string(), primary.path().to_path_buf(), |_| {})
+            .unwrap();
+        manager.stop_all();
+        assert!(manager.get_watching_tasks().is_empty());
+        assert!(manager.stop_watching("multi").is_ok());
+    }
+
+    #[test]
+    fn failed_restart_with_missing_extra_source_leaves_task_unwatched() {
+        let mut manager = WatcherManager::new();
+        let primary = tempfile::tempdir().unwrap();
+        manager
+            .start_watching("multi".to_string(), primary.path().to_path_buf(), |_| {})
+            .unwrap();
+
+        let result = manager.start_watching_paths(
+            "multi".to_string(),
+            primary.path().to_path_buf(),
+            vec![primary.path().join("unplugged-slot")],
+            |_| {},
+        );
+
+        // 실패한 재시작은 반쯤 등록된 감시를 남기지 않는다. 이전 감시도 이미 멈췄으므로
+        // 호출자는 오류를 보고 다시 시작해야 한다.
+        assert!(result.is_err());
+        assert!(!manager.is_watching("multi"));
+        assert!(manager.get_watching_task_sources().is_empty());
     }
 }
 

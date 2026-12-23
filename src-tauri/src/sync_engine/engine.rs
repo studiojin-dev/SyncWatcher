@@ -2074,6 +2074,7 @@ impl SyncEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync_engine::types::SyncErrorKind;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, Mutex as StdMutex};
     use tempfile::TempDir;
@@ -4282,5 +4283,836 @@ mod tests {
             .iter()
             .any(|message| message.ends_with("DSC00001.ARW")));
         Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // 누락 테스트 감사에서 더한 테스트: 재실행·취소·진행률·오류 경로·고아 삭제.
+    // 비교는 초 단위 수정 시각을 쓰므로 양쪽 수정 시각을 항상 고정한다.
+    // ------------------------------------------------------------------
+
+    const AUDIT_OLD_MTIME: i64 = 1_700_000_000;
+
+    fn set_mtime_secs(path: &Path, secs: i64) -> Result<()> {
+        filetime::set_file_mtime(path, filetime::FileTime::from_unix_time(secs, 0))?;
+        Ok(())
+    }
+
+    fn mtime_secs(path: &Path) -> Result<i64> {
+        Ok(filetime::FileTime::from_last_modification_time(&std::fs::metadata(path)?).unix_seconds())
+    }
+
+    async fn write_pinned(root: &Path, relative: &str, content: &[u8], secs: i64) -> Result<()> {
+        write_file(root, relative, content).await?;
+        set_mtime_secs(&root.join(relative), secs)
+    }
+
+    fn engine_for(source: &TempDir, target: &TempDir) -> SyncEngine {
+        SyncEngine::new(source.path().to_path_buf(), target.path().to_path_buf())
+    }
+
+    fn options_without_checksum() -> SyncOptions {
+        SyncOptions {
+            checksum_mode: false,
+            ..SyncOptions::default()
+        }
+    }
+
+    fn count_files(root: &Path) -> usize {
+        WalkDir::new(root)
+            .into_iter()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_type().is_file())
+            .count()
+    }
+
+    #[tokio::test]
+    async fn second_sync_copies_nothing_and_keeps_source_mtime() -> Result<()> {
+        for checksum_mode in [false, true] {
+            let source = TempDir::new()?;
+            let target = TempDir::new()?;
+            write_pinned(source.path(), "a.txt", b"alpha", AUDIT_OLD_MTIME).await?;
+            write_pinned(
+                source.path(),
+                "nested/deep/b.bin",
+                &[7u8; 4096],
+                AUDIT_OLD_MTIME + 10,
+            )
+            .await?;
+            write_pinned(source.path(), "empty.dat", b"", AUDIT_OLD_MTIME + 20).await?;
+            let engine = engine_for(&source, &target);
+            let options = SyncOptions {
+                checksum_mode,
+                ..SyncOptions::default()
+            };
+
+            let first = run_sync(&engine, &options).await?;
+            assert_eq!(first.files_copied, 3);
+            assert_eq!(first.bytes_copied, 5 + 4096);
+            assert!(first.errors.is_empty());
+            assert_eq!(
+                fs::read(target.path().join("nested/deep/b.bin")).await?,
+                vec![7u8; 4096]
+            );
+            assert_eq!(
+                mtime_secs(&target.path().join("nested/deep/b.bin"))?,
+                AUDIT_OLD_MTIME + 10
+            );
+            assert_eq!(fs::metadata(target.path().join("empty.dat")).await?.len(), 0);
+
+            let (plan, conflicts) = engine
+                .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
+                .await?;
+            assert_eq!(plan.total_files, 3);
+            assert_eq!(plan.files_to_copy, 0, "checksum_mode={checksum_mode}");
+            assert_eq!(plan.bytes_to_copy, 0);
+            assert!(plan.diffs.is_empty());
+            assert!(conflicts.is_empty());
+
+            let second = run_sync(&engine, &options).await?;
+            assert_eq!(second.files_copied, 0);
+            assert_eq!(second.bytes_copied, 0);
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn checksum_mode_detects_same_size_same_mtime_content_change() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "x.bin", b"source-bytes", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "x.bin", b"target-bytes", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+
+        // 체크섬 모드가 꺼져 있으면 크기·수정 시각이 같은 파일은 다시 읽지 않는다.
+        let quick = engine.compare_dirs(&options_without_checksum()).await?;
+        assert_eq!(quick.files_to_copy, 0);
+
+        let options = SyncOptions::default();
+        let (plan, conflicts) = engine
+            .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
+            .await?;
+        assert!(conflicts.is_empty());
+        assert_eq!(plan.files_to_copy, 1);
+        assert_eq!(plan.files_modified, 1);
+        assert_eq!(plan.bytes_to_copy, 12);
+        assert_eq!(plan.diffs[0].kind, FileDiffKind::Modified);
+        assert_eq!(plan.diffs[0].source_size, Some(12));
+        assert_eq!(plan.diffs[0].target_size, Some(12));
+
+        let result = engine
+            .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
+            .await?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(fs::read(target.path().join("x.bin")).await?, b"source-bytes");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rerun_after_partial_run_copies_only_remaining_files() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        for name in ["f1.txt", "f2.txt", "sub/f3.txt", "sub/f4.txt"] {
+            write_pinned(source.path(), name, name.as_bytes(), AUDIT_OLD_MTIME).await?;
+        }
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+
+        // 계획의 앞 두 파일만 복사하고 멈춘 실행을 흉내 낸다.
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_to_copy, 4);
+        let mut interrupted = plan.clone();
+        interrupted.diffs.truncate(2);
+        let partial = engine
+            .sync_files_from_dry_run(&interrupted, &options, |_| {}, |_| {})
+            .await?;
+        assert_eq!(partial.files_copied, 2);
+        assert_eq!(count_files(target.path()), 2);
+
+        let copied = StdMutex::new(Vec::new());
+        let resumed = engine
+            .sync_files(
+                &options,
+                |_| {},
+                |entry| copied.lock().unwrap().push(entry.path),
+            )
+            .await?;
+        assert_eq!(resumed.files_copied, 2);
+        assert!(resumed.errors.is_empty());
+        let mut copied = copied.into_inner().unwrap();
+        copied.sort();
+        assert_eq!(
+            copied,
+            vec![PathBuf::from("sub/f3.txt"), PathBuf::from("sub/f4.txt")]
+        );
+        for name in ["f1.txt", "f2.txt", "sub/f3.txt", "sub/f4.txt"] {
+            assert_eq!(fs::read(target.path().join(name)).await?, name.as_bytes());
+        }
+        assert_eq!(engine.compare_dirs(&options).await?.files_to_copy, 0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cancelling_mid_copy_keeps_finished_files_and_rerun_copies_the_rest() -> Result<()> {
+        const BIG: usize = 4 * 1024 * 1024;
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.txt", b"first", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "b.bin", &vec![0xABu8; BIG], AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "c.txt", b"third", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_to_copy, 3);
+
+        // 앱은 취소 시 복사 future를 버린다 (lib.rs의 tokio::select!). 같은 방식으로 끊는다.
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        let outcome = tokio::select! {
+            biased;
+            _ = token.cancelled() => None,
+            result = engine.sync_files_from_dry_run(
+                &plan,
+                &options,
+                |progress| {
+                    if progress.current_file.as_deref() == Some("b.bin")
+                        && progress.bytes_copied_current_file >= 1024 * 1024
+                    {
+                        cancel.cancel();
+                    }
+                },
+                |_| {},
+            ) => Some(result),
+        };
+        assert!(outcome.is_none(), "copy must be interrupted mid-file");
+        // 버려진 파일 핸들의 마지막 쓰기가 끝나길 잠깐 기다린다.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        assert_eq!(fs::read(target.path().join("a.txt")).await?, b"first");
+        assert!(!target.path().join("c.txt").exists());
+        let partial_len = fs::metadata(target.path().join("b.bin")).await?.len();
+        assert!(
+            partial_len < BIG as u64,
+            "interrupted file should be truncated, got {partial_len}"
+        );
+
+        let copied = StdMutex::new(Vec::new());
+        engine
+            .sync_files(
+                &options,
+                |_| {},
+                |entry| copied.lock().unwrap().push(entry.path),
+            )
+            .await?;
+        let copied = copied.into_inner().unwrap();
+        assert!(copied.contains(&PathBuf::from("c.txt")));
+        assert!(!copied.contains(&PathBuf::from("a.txt")));
+        assert_eq!(fs::read(target.path().join("c.txt")).await?, b"third");
+        Ok(())
+    }
+
+    /// 중단된 복사가 남긴 잘린 타깃 파일은 수정 시각이 "지금"이라 소스보다 새롭다.
+    /// 최소한 "이미 같음"으로 넘어가지는 않아야 한다.
+    #[tokio::test]
+    async fn truncated_target_from_interrupted_copy_is_never_treated_as_in_sync() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let full = vec![0x5Au8; 1000];
+        write_pinned(source.path(), "clip.bin", &full, AUDIT_OLD_MTIME).await?;
+        write_file(target.path(), "clip.bin", &full[..300]).await?;
+        let engine = engine_for(&source, &target);
+
+        for options in [SyncOptions::default(), options_without_checksum()] {
+            let (plan, conflicts) = engine
+                .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
+                .await?;
+            assert_eq!(
+                plan.diffs.len() + conflicts.len(),
+                1,
+                "truncated file must be queued for copy or surfaced as a conflict"
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: an interrupted copy leaves a truncated target with a fresh mtime; the next run \
+                reports it as a target-newer conflict instead of re-copying it (copy_file_chunked \
+                writes in place, no temp file + rename)"]
+    async fn interrupted_copy_is_recopied_on_next_run() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let full = vec![0x5Au8; 1000];
+        write_pinned(source.path(), "clip.bin", &full, AUDIT_OLD_MTIME).await?;
+        // 중단된 복사: 앞부분만 쓰였고 수정 시각은 복사 시각(지금)이다.
+        write_file(target.path(), "clip.bin", &full[..300]).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+
+        let (plan, conflicts) = engine
+            .compare_dirs_internal(&options, None, |_| {}, |_, _| {})
+            .await?;
+        assert!(
+            conflicts.is_empty(),
+            "truncated leftover is not a user edit"
+        );
+        assert_eq!(plan.files_to_copy, 1);
+        engine
+            .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
+            .await?;
+        assert_eq!(fs::read(target.path().join("clip.bin")).await?, full);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn source_file_removed_after_plan_fails_that_file_and_keeps_old_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(
+            source.path(),
+            "gone.txt",
+            b"source-version-2",
+            AUDIT_OLD_MTIME + 100,
+        )
+        .await?;
+        write_pinned(source.path(), "keep.txt", b"keep-new", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "gone.txt", b"old", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_to_copy, 2);
+        assert_eq!(plan.files_modified, 1);
+
+        fs::remove_file(source.path().join("gone.txt")).await?;
+
+        let progress = StdMutex::new(Vec::new());
+        let entries = StdMutex::new(Vec::new());
+        let result = engine
+            .sync_files_from_dry_run(
+                &plan,
+                &options,
+                |event| progress.lock().unwrap().push(event),
+                |entry| entries.lock().unwrap().push(entry),
+            )
+            .await?;
+
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(result.bytes_copied, 8);
+        assert_eq!(result.errors.len(), 1);
+        assert_eq!(result.errors[0].path, PathBuf::from("gone.txt"));
+        assert!(matches!(result.errors[0].kind, SyncErrorKind::CopyFailed));
+        assert!(result.errors[0].message.contains("No such file"));
+        // 소스를 먼저 열기 때문에 실패한 파일의 기존 타깃 내용은 그대로다.
+        assert_eq!(fs::read(target.path().join("gone.txt")).await?, b"old");
+        assert_eq!(fs::read(target.path().join("keep.txt")).await?, b"keep-new");
+
+        let entries = entries.into_inner().unwrap();
+        assert_eq!(entries.len(), 2);
+        let failed = entries
+            .iter()
+            .find(|entry| entry.path == Path::new("gone.txt"))
+            .unwrap();
+        assert_eq!(failed.status, SyncFileStatus::Failed);
+        assert!(failed.error.is_some());
+        let copied = entries
+            .iter()
+            .find(|entry| entry.path == Path::new("keep.txt"))
+            .unwrap();
+        assert_eq!(copied.status, SyncFileStatus::Copied);
+        assert!(copied.error.is_none());
+
+        // 실패한 파일도 처리한 파일 수에는 들어가지만 복사한 바이트에는 들어가지 않는다.
+        let progress = progress.into_inner().unwrap();
+        let last = progress.last().unwrap();
+        assert_eq!(last.total_files, 2);
+        assert_eq!(last.processed_files, 2);
+        assert_eq!(last.total_bytes, 16 + 8);
+        assert_eq!(last.processed_bytes, 8);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn source_root_removed_after_plan_fails_all_files_without_writing_any() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.txt", b"aaaa", AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(source.path(), "DCIM/b.jpg", b"bbbb", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "DCIM/c.jpg", b"cccc", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "a.txt", b"old", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_to_copy, 3);
+
+        // 계획을 세운 뒤 카드가 뽑힌 상황.
+        fs::remove_dir_all(source.path()).await?;
+
+        let result = engine
+            .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
+            .await?;
+        assert_eq!(result.files_copied, 0);
+        assert_eq!(result.bytes_copied, 0);
+        assert_eq!(result.errors.len(), 3);
+        assert!(result
+            .errors
+            .iter()
+            .all(|error| matches!(error.kind, SyncErrorKind::CopyFailed)));
+        assert_eq!(fs::read(target.path().join("a.txt")).await?, b"old");
+        assert_eq!(count_files(target.path()), 1);
+
+        // 다음 실행은 소스가 없다는 오류로 바로 끝난다.
+        let error = engine.dry_run(&options).await.unwrap_err();
+        assert!(format!("{error:#}").contains("Failed to canonicalize source"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn missing_or_invalid_roots_fail_before_any_copy() -> Result<()> {
+        let scratch = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_file(target.path(), "existing.txt", b"keep").await?;
+        let options = SyncOptions::default();
+
+        let missing = SyncEngine::new(
+            scratch.path().join("unplugged-card"),
+            target.path().to_path_buf(),
+        );
+        let error = missing.dry_run(&options).await.unwrap_err();
+        assert!(format!("{error:#}").contains("Failed to canonicalize source"));
+        let error = missing
+            .sync_files(&options, |_| {}, |_| {})
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("Failed to canonicalize source"));
+        // 소스가 없으면 타깃 전체가 고아로 보이므로 고아 탐색도 거부한다.
+        assert!(missing.find_orphan_files(&[]).await.is_err());
+        assert_eq!(fs::read(target.path().join("existing.txt")).await?, b"keep");
+
+        let file_as_source = scratch.path().join("file.txt");
+        fs::write(&file_as_source, b"x").await?;
+        let error = SyncEngine::new(file_as_source.clone(), target.path().to_path_buf())
+            .dry_run(&options)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("Source path is not a directory"));
+
+        let source = TempDir::new()?;
+        write_file(source.path(), "a.txt", b"a").await?;
+        let error = SyncEngine::new(source.path().to_path_buf(), file_as_source.clone())
+            .dry_run(&options)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("Target path exists but is not a directory"));
+        let error = SyncEngine::new(source.path().to_path_buf(), file_as_source)
+            .find_orphan_files(&[])
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("Target path exists but is not a directory"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dry_run_with_missing_target_plans_all_files_without_creating_it() -> Result<()> {
+        let source = TempDir::new()?;
+        let scratch = TempDir::new()?;
+        let target = scratch.path().join("not-created-yet");
+        write_pinned(source.path(), "a.txt", b"aa", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "sub/b.txt", b"bbb", AUDIT_OLD_MTIME).await?;
+        let engine = SyncEngine::new(source.path().to_path_buf(), target.clone());
+
+        let plan = engine.dry_run(&SyncOptions::default()).await?;
+        assert_eq!(plan.total_files, 2);
+        assert_eq!(plan.files_to_copy, 2);
+        assert_eq!(plan.files_modified, 0);
+        assert_eq!(plan.bytes_to_copy, 5);
+        assert!(plan
+            .diffs
+            .iter()
+            .all(|diff| diff.kind == FileDiffKind::New && diff.target_size.is_none()));
+        assert!(engine.find_orphan_files(&[]).await?.is_empty());
+        assert!(!target.exists(), "dry run must not create the target");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unreadable_source_file_is_reported_and_other_files_still_copy() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "locked.txt", b"secret", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "open.txt", b"public", AUDIT_OLD_MTIME).await?;
+        let locked = source.path().join("locked.txt");
+        let engine = engine_for(&source, &target);
+
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))?;
+        let result = engine
+            .sync_files(&options_without_checksum(), |_| {}, |_| {})
+            .await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644))?;
+
+        let result = result?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(result.errors.len(), 1);
+        assert_eq!(result.errors[0].path, PathBuf::from("locked.txt"));
+        assert!(matches!(result.errors[0].kind, SyncErrorKind::CopyFailed));
+        assert!(result.errors[0].message.contains("Permission denied"));
+        assert!(!target.path().join("locked.txt").exists());
+        assert_eq!(fs::read(target.path().join("open.txt")).await?, b"public");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn read_only_target_directory_reports_copy_failed_for_its_files() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "album/new.jpg", b"jpeg", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "root.txt", b"root", AUDIT_OLD_MTIME).await?;
+        let album = target.path().join("album");
+        fs::create_dir_all(&album).await?;
+        let engine = engine_for(&source, &target);
+
+        std::fs::set_permissions(&album, std::fs::Permissions::from_mode(0o555))?;
+        let result = engine
+            .sync_files(&options_without_checksum(), |_| {}, |_| {})
+            .await;
+        std::fs::set_permissions(&album, std::fs::Permissions::from_mode(0o755))?;
+
+        let result = result?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(result.errors.len(), 1);
+        assert_eq!(result.errors[0].path, PathBuf::from("album/new.jpg"));
+        assert!(matches!(result.errors[0].kind, SyncErrorKind::CopyFailed));
+        assert!(result.errors[0].message.contains("Permission denied"));
+        assert!(!album.join("new.jpg").exists());
+        assert_eq!(fs::read(target.path().join("root.txt")).await?, b"root");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: preserve_permissions copies a read-only (0o444) mode to the target, so the \
+                next update of that file fails with 'Permission denied' when opening the target"]
+    async fn read_only_source_file_can_be_updated_on_later_sync() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let source_file = source.path().join("doc.txt");
+        let target_file = target.path().join("doc.txt");
+        write_pinned(source.path(), "doc.txt", b"v1", AUDIT_OLD_MTIME).await?;
+        std::fs::set_permissions(&source_file, std::fs::Permissions::from_mode(0o444))?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+
+        let first = run_sync(&engine, &options).await?;
+        assert_eq!(first.files_copied, 1);
+        assert_eq!(
+            std::fs::metadata(&target_file)?.permissions().mode() & 0o777,
+            0o444
+        );
+
+        std::fs::set_permissions(&source_file, std::fs::Permissions::from_mode(0o644))?;
+        fs::write(&source_file, b"version-2").await?;
+        std::fs::set_permissions(&source_file, std::fs::Permissions::from_mode(0o444))?;
+        set_mtime_secs(&source_file, AUDIT_OLD_MTIME + 100)?;
+
+        let second = run_sync(&engine, &options).await?;
+        assert!(second.errors.is_empty(), "errors: {:?}", second.errors);
+        assert_eq!(second.files_copied, 1);
+        assert_eq!(fs::read(&target_file).await?, b"version-2");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn verify_after_copy_keeps_intact_copies_with_source_mtime_and_mode() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "raw/DSC1.ARW", &[3u8; 70_000], AUDIT_OLD_MTIME).await?;
+        std::fs::set_permissions(
+            source.path().join("raw/DSC1.ARW"),
+            std::fs::Permissions::from_mode(0o640),
+        )?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions {
+            verify_after_copy: true,
+            ..SyncOptions::default()
+        };
+
+        let result = run_sync(&engine, &options).await?;
+        assert!(result.errors.is_empty());
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(result.bytes_copied, 70_000);
+        let copied = target.path().join("raw/DSC1.ARW");
+        assert_eq!(fs::read(&copied).await?, vec![3u8; 70_000]);
+        assert_eq!(mtime_secs(&copied)?, AUDIT_OLD_MTIME);
+        assert_eq!(
+            std::fs::metadata(&copied)?.permissions().mode() & 0o777,
+            0o640
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn copy_progress_reports_totals_and_reaches_completion() -> Result<()> {
+        const BIG: usize = 3 * 1024 * 1024 + 123;
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "big.bin", &vec![1u8; BIG], AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "small.txt", b"0123456789", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "zero.dat", b"", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let total_bytes = BIG as u64 + 10;
+
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.bytes_to_copy, total_bytes);
+        let events = StdMutex::new(Vec::new());
+        let result = engine
+            .sync_files_from_dry_run(
+                &plan,
+                &options,
+                |event| events.lock().unwrap().push(event),
+                |_| {},
+            )
+            .await?;
+        assert_eq!(result.files_copied, 3);
+        assert_eq!(result.bytes_copied, total_bytes);
+
+        let events = events.into_inner().unwrap();
+        let first = events.first().unwrap();
+        assert_eq!(first.processed_files, 0);
+        assert_eq!(first.processed_bytes, 0);
+        assert!(first.current_file.is_none());
+
+        let mut previous_bytes = 0u64;
+        let mut previous_files = 0u64;
+        for event in &events {
+            assert_eq!(event.phase, SyncProgressPhase::Copying);
+            assert_eq!(event.total_files, 3);
+            assert_eq!(event.total_bytes, total_bytes);
+            assert!(event.processed_bytes >= previous_bytes);
+            assert!(event.processed_bytes <= event.total_bytes);
+            assert!(event.processed_files >= previous_files);
+            assert!(event.bytes_copied_current_file <= event.current_file_total_bytes);
+            previous_bytes = event.processed_bytes;
+            previous_files = event.processed_files;
+        }
+        // 큰 파일은 1MiB마다 중간 진행 상황을 알린다.
+        assert!(events.iter().any(|event| {
+            event.current_file.as_deref() == Some("big.bin")
+                && event.current_file_total_bytes == BIG as u64
+                && event.bytes_copied_current_file > 0
+                && event.bytes_copied_current_file < BIG as u64
+        }));
+        let last = events.last().unwrap();
+        assert_eq!(last.processed_files, 3);
+        assert_eq!(last.processed_bytes, total_bytes);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_never_deletes_target_files_missing_from_source() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.txt", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), "old/b.txt", b"b", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        assert_eq!(run_sync(&engine, &options).await?.files_copied, 2);
+
+        fs::remove_dir_all(source.path().join("old")).await?;
+        let again = run_sync(&engine, &options).await?;
+        assert_eq!(again.files_copied, 0);
+        assert_eq!(fs::read(target.path().join("old/b.txt")).await?, b"b");
+
+        // 삭제는 고아 탐색 → 명시적 삭제로만 일어난다 (ADR-0003).
+        let orphans = engine.find_orphan_files(&[]).await?;
+        let orphan_paths: Vec<&Path> = orphans.iter().map(|o| o.path.as_path()).collect();
+        assert_eq!(orphan_paths, vec![Path::new("old"), Path::new("old/b.txt")]);
+        assert!(orphans[0].is_dir);
+        assert_eq!(orphans[0].size, 0);
+        assert!(!orphans[1].is_dir);
+        assert_eq!(orphans[1].size, 1);
+
+        let deleted = engine
+            .delete_orphan_paths(&orphans.iter().map(|o| o.path.clone()).collect::<Vec<_>>())
+            .await?;
+        assert_eq!(deleted.deleted_files_count, 1);
+        assert_eq!(deleted.deleted_dirs_count, 1);
+        assert!(deleted.failures.is_empty());
+        assert!(engine.find_orphan_files(&[]).await?.is_empty());
+        assert_eq!(fs::read(target.path().join("a.txt")).await?, b"a");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn delete_orphan_paths_skips_absolute_missing_and_escaping_paths() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let outside = TempDir::new()?;
+        let victim = outside.path().join("victim.txt");
+        fs::write(&victim, b"must survive").await?;
+        fs::write(target.path().join("orphan.txt"), b"orphan").await?;
+        std::os::unix::fs::symlink(outside.path(), target.path().join("escape"))?;
+        let engine = engine_for(&source, &target);
+
+        let result = engine
+            .delete_orphan_paths(&[
+                victim.clone(),
+                PathBuf::from("missing.txt"),
+                PathBuf::from("escape/victim.txt"),
+                PathBuf::from("sub/../orphan.txt"),
+                PathBuf::from("orphan.txt"),
+            ])
+            .await?;
+
+        assert_eq!(result.deleted_count, 1);
+        assert_eq!(result.deleted_files_count, 1);
+        assert_eq!(result.skipped_count, 4);
+        assert!(result.failures.is_empty());
+        assert!(!target.path().join("orphan.txt").exists());
+        assert_eq!(fs::read(&victim).await?, b"must survive");
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: delete_orphan_paths canonicalizes the orphan path, so deleting an orphan \
+                symlink removes the file it points to (inside the target) and leaves the link"]
+    async fn deleting_orphan_symlink_removes_link_not_its_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "keep.txt", b"keep", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "keep.txt", b"keep", AUDIT_OLD_MTIME).await?;
+        let alias = target.path().join("alias.txt");
+        std::os::unix::fs::symlink(target.path().join("keep.txt"), &alias)?;
+        let engine = engine_for(&source, &target);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        assert_eq!(orphans.len(), 1);
+        assert_eq!(orphans[0].path, PathBuf::from("alias.txt"));
+
+        engine
+            .delete_orphan_paths(&[PathBuf::from("alias.txt")])
+            .await?;
+        assert!(
+            target.path().join("keep.txt").exists(),
+            "the in-sync file the link points to must not be deleted"
+        );
+        assert!(
+            std::fs::symlink_metadata(&alias).is_err(),
+            "the orphan link itself should be removed"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG: an orphan symlink to a directory inside the target makes delete_orphan_paths \
+                run remove_dir_all on the real (in-sync) directory; the link is also listed with \
+                is_dir = true"]
+    async fn deleting_orphan_directory_symlink_keeps_the_real_directory() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        let shortcut = target.path().join("shortcut");
+        std::os::unix::fs::symlink(target.path().join("album"), &shortcut)?;
+        let engine = engine_for(&source, &target);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        assert_eq!(orphans.len(), 1);
+        assert_eq!(orphans[0].path, PathBuf::from("shortcut"));
+
+        engine
+            .delete_orphan_paths(&[PathBuf::from("shortcut")])
+            .await?;
+        assert!(
+            target.path().join("album/a.jpg").exists(),
+            "the real directory must survive deleting a link to it"
+        );
+        assert!(!orphans[0].is_dir, "a symlink is not a directory");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn source_symlinks_are_not_followed_or_copied() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let outside = TempDir::new()?;
+        fs::write(outside.path().join("secret.txt"), b"outside").await?;
+        write_pinned(source.path(), "real.txt", b"real", AUDIT_OLD_MTIME).await?;
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.txt"),
+            source.path().join("link.txt"),
+        )?;
+        std::os::unix::fs::symlink(outside.path(), source.path().join("linkdir"))?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+
+        let plan = engine.dry_run(&options).await?;
+        assert_eq!(plan.total_files, 1);
+        assert_eq!(plan.files_to_copy, 1);
+        let result = engine
+            .sync_files_from_dry_run(&plan, &options, |_| {}, |_| {})
+            .await?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(count_files(target.path()), 1);
+        assert!(std::fs::symlink_metadata(target.path().join("link.txt")).is_err());
+        assert!(std::fs::symlink_metadata(target.path().join("linkdir")).is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "BUG (low): files dropped as cross-source duplicates stay in total_files, so the \
+                final compare progress stops short of total (2/3)"]
+    async fn multi_source_duplicate_compare_progress_reaches_total() -> Result<()> {
+        let slot_a = TempDir::new()?;
+        let slot_b = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(slot_a.path(), "DCIM/DSC1.JPG", b"same-bytes", AUDIT_OLD_MTIME).await?;
+        write_pinned(slot_b.path(), "DCIM/DSC1.JPG", b"same-bytes", AUDIT_OLD_MTIME).await?;
+        write_pinned(slot_b.path(), "DCIM/DSC2.JPG", b"only-b", AUDIT_OLD_MTIME).await?;
+        let engine = multi_source_engine(&[&slot_a, &slot_b], &target);
+
+        let events = Arc::new(StdMutex::new(Vec::new()));
+        let sink = events.clone();
+        let (plan, _) = engine
+            .compare_dirs_internal(
+                &SyncOptions::default(),
+                None,
+                move |progress| sink.lock().unwrap().push(progress),
+                |_, _| {},
+            )
+            .await?;
+        assert_eq!(plan.files_to_copy, 2);
+        let events = events.lock().unwrap();
+        let last = events.last().unwrap();
+        assert_eq!(last.phase, DryRunPhase::Comparing);
+        assert_eq!(
+            last.current, last.total,
+            "compare progress should finish at 100% even when duplicates are dropped"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn source_letters_and_suffixes_cover_edge_cases() {
+        assert_eq!(source_letter(0), "a");
+        assert_eq!(source_letter(25), "z");
+        assert_eq!(source_letter(26), "s27");
+        assert_eq!(
+            with_file_name_suffix(Path::new("DCIM/DSC.JPG"), "_b"),
+            PathBuf::from("DCIM/DSC_b.JPG")
+        );
+        assert_eq!(
+            with_file_name_suffix(Path::new("dir/noext"), "_b"),
+            PathBuf::from("dir/noext_b")
+        );
+        assert_eq!(
+            with_file_name_suffix(Path::new(".hidden"), "_b"),
+            PathBuf::from(".hidden_b")
+        );
+        assert_eq!(
+            with_file_name_suffix(Path::new("a/b.tar.gz"), "_c"),
+            PathBuf::from("a/b.tar_c.gz")
+        );
+        assert_eq!(
+            resolve_cross_source_collision(Path::new("x.jpg"), 26, &HashSet::new()),
+            PathBuf::from("x_s27.jpg")
+        );
     }
 }
