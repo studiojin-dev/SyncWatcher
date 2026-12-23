@@ -94,6 +94,22 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
+  it('keeps the remaining announcement node untouched when an earlier toast is dismissed', async () => {
+    renderToasts();
+    fireEvent.click(screen.getByRole('button', { name: 'error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'warning' }));
+    const assertive = screen.getByRole('alert');
+    const second = assertive.children[1];
+    expect(second).toHaveTextContent('Target will be created');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss notification' })[0]);
+
+    // A rewritten node would be read again; the surviving one must be the same element.
+    await waitFor(() => expect(assertive.children).toHaveLength(1));
+    expect(assertive.children[0]).toBe(second);
+    expect(second).toHaveTextContent('Target will be created');
+  });
+
   it('does not put a second live region on the visible toasts', () => {
     renderToasts();
     fireEvent.click(screen.getByRole('button', { name: 'error' }));

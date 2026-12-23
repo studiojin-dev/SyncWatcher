@@ -10,7 +10,7 @@
 
 | 영역 | 점검 전 | 점검 후 |
 | --- | --- | --- |
-| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 476개 통과 + 예상 실패 1개 |
+| 프런트엔드 테스트 | 52개 파일, 343개 통과 | 62개 파일, 477개 통과 + 예상 실패 1개 |
 | 프런트엔드 커버리지 (구문 / 분기 / 함수 / 줄) | 72.21% / 64.50% / 71.73% / 72.47% | 76.90% / 69.01% / 78.02% / 76.96% |
 | Rust 테스트 (`cargo test`) | 412개 통과 | 472개 통과 + `#[ignore]` 6개(결함 재현) |
 | `role="dialog"`를 가진 사용자 정의 대화상자 | 11개 중 1개 | 11개 중 11개 (소유자 디버그 창 제외) |
@@ -142,14 +142,14 @@ R로 시작하는 항목은 Rust 백엔드 결함이다. 재현 테스트 이름
 
 | 모듈 | 전 (구문 / 분기) | 후 (구문 / 분기) | 추가한 테스트 |
 | --- | --- | --- | --- |
-| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 4개에 134개(예상 실패 1개 포함) |
+| 전체 | 72.2 / 64.5 | 76.9 / 69.0 | 새 파일 10개와 기존 파일 4개에 135개(예상 실패 1개 포함) |
 | `src/hooks/useSyncTaskStatus.ts` (진행률·세션 집계) | 58.2 / 41.8 | 99.0 / 89.1 | `useSyncTaskStatus.sessions.test.ts` (23) |
 | `src/hooks/useExclusionSets.ts` | 57.6 / 41.4 | 94.9 / 75.9 | `useExclusionSets.mutations.test.ts` (10) |
 | `src/context/DistributionContext.tsx` | 17.2 / 0.0 | 96.5 / 75.0 | `DistributionContext.test.tsx` (10, `distributionPolicy`·`pathAccess` 포함) |
 | `src/views/sync-tasks/SyncTaskList.tsx` (진행률 표시) | 58.6 / 53.5 | 89.7 / 85.3 | `SyncTaskList.progress.test.tsx` (10) |
 | `src/views/sync-tasks/helpers.ts` | 57.1 / 51.9 | 100 / 100 | `helpers.validation.test.ts` (21) |
 | `src/components/settings/ExclusionSetsManager.tsx` | 측정 안 됨(테스트 없음) | 100 / 87.5 | `ExclusionSetsManager.test.tsx` (6) |
-| `src/components/ui/*` | 70.2 / 61.4 | 79.2 / 72.1 | `DialogSurface.test.tsx` (7), `Toast.test.tsx` (7), `ConfirmModals.a11y.test.tsx` (7) |
+| `src/components/ui/*` | 70.2 / 61.4 | 79.2 / 72.1 | `DialogSurface.test.tsx` (7), `Toast.test.tsx` (8), `ConfirmModals.a11y.test.tsx` (7) |
 | `src/locales/*` | 검사 없음 | 키·변수·미번역 상시 검사 | `locales.parity.test.ts` (26) |
 | 기존 파일에 추가 | | | `SyncResultView.test.tsx` (+3), `VolumeCard.test.tsx` (+2), `useSettings.test.tsx` (+1), `SyncTasksView.actions.test.tsx` (+1) |
 
@@ -237,7 +237,7 @@ Rust에서 드러난 결함 R1~R8은 2절의 심각도 표에 있다(High: R1, R
 | --- | --- | --- |
 | 타입 검사 | `npx tsc --noEmit` | 오류 0 |
 | Lint | `npx eslint . --ext .ts,.tsx` (`lint:check`) | 오류 0, 경고 0 |
-| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  476 passed \| 1 expected fail (477)` |
+| 프런트엔드 테스트 | `npx vitest --run` | `Test Files  62 passed (62)`, `Tests  477 passed \| 1 expected fail (478)` |
 | 프런트엔드 커버리지 | `npx vitest --coverage --run` | 구문 76.90% (3477/4521), 분기 69.01% (2165/3137), 함수 78.02% (845/1083), 줄 76.96% (3375/4385) |
 | Rust 테스트 | `cd src-tauri && cargo test` | `test result: ok. 472 passed; 0 failed; 6 ignored` (lib), bin·doc 테스트 0개. `cargo test --lib -- --ignored`는 6개 모두 기대대로 실패. `cargo clippy --all-targets` 경고 0 |
 | 로캘 대조 | 일회용 스크립트 + `locales.parity.test.ts` | 누락 0, 변수 불일치 0, 중복 0 |
@@ -303,4 +303,14 @@ PR을 열기 전에 기준 커밋 대비 diff를 독립 리뷰어(리뷰 전용 
 | Low | QUEUED 배지, 로그 로딩, 업데이트 설치 중 표시는 내용과 함께 삽입되는 `role="status"`라 스크린 리더가 읽지 않을 수 있다(추정). | 수정 안 함. 실제 VoiceOver 확인이 필요해 제안으로 남김 |
 | Low | 대화상자 배경을 클릭해 포커스가 `body`로 간 뒤의 Shift+Tab은 따로 처리하지 않는다(추정, 기존 `SyncTaskFormModal`도 같음). | 수정 안 함. 실행 중인 앱에서 확인 후 판단 |
 | Low | 제외 세트 화면의 패턴 문법 도움말이 번역 키로 바뀌면서 `*`, `**` 등의 `<code>` 서식이 사라졌다. | 수정 안 함. 문구는 그대로이고 모양만 달라짐. `<Trans>`로 되살릴 수 있음 |
+
+### 3회차
+
+2회차 수정분(토스트, 보고서)만 새 리뷰어가 봤다. 코드 결함은 없었고 테스트 보강 한 건이 나왔다.
+
+| 심각도 | 발견 | 조치 |
+| --- | --- | --- |
+| Low | 토스트 테스트가 `aria-atomic` 속성만 확인해, 앞선 토스트를 닫을 때 남은 알림 노드가 다시 쓰이는(다시 읽히는) 회귀를 잡지 못했다. | 수정. 닫은 뒤에도 남은 노드가 같은 요소인지 확인하는 테스트 추가 |
+
+3회차에서 제품 코드에 대한 발견이 없어 여기서 반복을 멈췄다(최대 5회 중 3회).
 
