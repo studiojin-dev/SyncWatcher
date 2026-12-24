@@ -5,8 +5,12 @@ import type { ConflictSessionSummary } from '../../types/syncEngine';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, options?: { defaultValue?: string; count?: number }) => {
-      if (options?.defaultValue) return options.defaultValue;
+    t: (_key: string, options?: { defaultValue?: string; count?: number } & Record<string, unknown>) => {
+      if (options?.defaultValue) {
+        return options.defaultValue.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+          name in options ? String(options[name]) : match,
+        );
+      }
       if (typeof options?.count === 'number') return String(options.count);
       return '';
     },

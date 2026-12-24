@@ -120,6 +120,7 @@ export default function DryRunResultView({
               {t('syncTasks.dryRun')} · {taskName}
             </h2>
             <span
+              role="status"
               className={`px-2 py-1 border-2 text-[10px] font-mono uppercase ${
                 status === 'running'
                   ? 'bg-[var(--color-accent-warning)] text-black border-[var(--border-main)]'
@@ -245,7 +246,19 @@ export default function DryRunResultView({
                 : t('dryRun.statusRunning', { defaultValue: 'Running' })}
             </span>
           </div>
-          <div className="h-2 border border-[var(--border-main)] bg-[var(--bg-primary)] overflow-hidden">
+          <div
+            role="progressbar"
+            aria-label={t('dryRun.progressLabel', { defaultValue: 'Dry run progress' })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={overallPercent ?? undefined}
+            aria-valuetext={
+              overallPercent !== null
+                ? `${getPhaseLabel(progress.phase, t)} ${overallPercent}%`
+                : getPhaseLabel(progress.phase, t)
+            }
+            className="h-2 border border-[var(--border-main)] bg-[var(--bg-primary)] overflow-hidden"
+          >
             <div
               className="h-full bg-[var(--accent-main)] transition-[width] duration-300"
               style={{ width: `${overallPercent ?? 12}%` }}

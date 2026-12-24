@@ -44,10 +44,14 @@
       "bytesPerSecond": "바이트/초",
       "analyzing": "분석중...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - 네트워크 연결"
+      "networkCapacityUnavailable": "N/A - 네트워크 연결",
+      "usageLabel": "{{name}} 저장 공간 사용량"
     },
     "logs": {
-      "title": "작업 로그"
+      "title": "작업 로그",
+      "lineCount": "{{count}}줄",
+      "autoScroll": "자동 스크롤",
+      "empty": "로그가 없습니다."
     },
     "syncTasks": {
       "title": "동기화 작업",
@@ -126,7 +130,10 @@
         "duplicateTarget": "다른 작업과 대상 경로가 충돌합니다.",
         "targetSubdirConflict": "대상은 다른 작업 대상의 상위/하위 경로가 될 수 없습니다.",
         "watchCycle": "감시 작업은 순환 구조를 만들 수 없습니다.",
-        "invalidInput": "작업 입력값이 올바르지 않습니다."
+        "invalidInput": "작업 입력값이 올바르지 않습니다.",
+        "directoryPickerFailed": "폴더 선택 창을 열지 못했습니다",
+        "pathRequired": "경로를 입력해야 합니다.",
+        "folderAccessRequired": "찾아보기로 폴더를 다시 선택해 접근 권한을 부여하세요."
       },
       "validationModal": {
         "title": "동기화 작업 검증", "affectedTasks": "영향받는 작업", "source": "원본", "target": "대상", "close": "닫기",
@@ -143,7 +150,8 @@
       "dryRunSyncRequiresRerun": "Dry Run 결과가 오래되었거나 재사용할 수 없습니다. 먼저 Dry Run을 다시 실행하세요.",
       "saveRule": "저장 규칙",
       "saveRuleMirror": "원본 폴더 구조 그대로 (기본)",
-      "saveRuleHint": "이 템플릿에 따라 파일을 폴더별로 나누고 이름을 바꿔 저장합니다. 템플릿은 설정에서 편집합니다."
+      "saveRuleHint": "이 템플릿에 따라 파일을 폴더별로 나누고 이름을 바꿔 저장합니다. 템플릿은 설정에서 편집합니다.",
+      "watchModeOptions": "감시 모드 옵션"
     },
     "recurringSchedules": {
       "title": "정기 실행",
@@ -288,7 +296,8 @@
       "scanning": "검사 중...",
       "savedAs": "저장 경로: {{path}}",
       "previouslyCopied": "이 작업이 이미 복사한 파일 {{count}}개를 건너뜀",
-      "previouslyCopiedTruncated": "처음 {{shown}}개만 표시합니다."
+      "previouslyCopiedTruncated": "처음 {{shown}}개만 표시합니다.",
+      "progressLabel": "모의 실행 진행률"
     },
     "orphan": {
       "title": "삭제 후보 파일",
@@ -332,7 +341,16 @@
       "safeCopy": "이름 변경 후 복사(안전)",
       "confirmSkip": "이번 실행에서 건너뜁니다. 다음 동기화 때 다시 충돌할 수 있습니다. 계속할까요?",
       "skip": "아무것도 안함",
-      "safeCopyHint": "타겟을 먼저 이름 변경하면 기존 파일을 보존할 수 있어 더 안전합니다."
+      "safeCopyHint": "타겟을 먼저 이름 변경하면 기존 파일을 보존할 수 있어 더 안전합니다.",
+      "openSource": "원본 열기",
+      "openTarget": "대상 열기",
+      "selectionSummary": "대기 {{pending}} · 선택 {{selected}}",
+      "sessionPending": "대기 {{pending}}/{{total}}",
+      "selectItem": "{{path}} 선택",
+      "fieldSize": "크기",
+      "fieldModified": "수정",
+      "fieldCreated": "생성",
+      "fieldNote": "메모"
     },
     "activityLog": {
       "title": "활동 로그",
@@ -400,6 +418,11 @@
         "tasks": "동기화 작업",
         "exclusionSets": "제외 세트",
         "runtime": "런타임 적용"
+      },
+      "status": {
+        "done": "완료",
+        "loading": "로딩 중",
+        "pending": "대기"
       }
     },
     "sync": {
@@ -434,7 +457,8 @@
       "fileFailed": "실패",
       "fileCopiedNew": "복사됨 (신규)",
       "fileCopiedModified": "복사됨 (수정)",
-      "noEntries": "기록된 복사 파일이 없습니다."
+      "noEntries": "기록된 복사 파일이 없습니다.",
+      "progressLabel": "동기화 진행률"
     },
     "help": {
       "title": "도움말 및 문서",
@@ -593,7 +617,11 @@
       "loading": "로딩 중...",
       "error": "오류",
       "success": "성공",
-      "warning": "경고"
+      "warning": "경고",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "notifications": "알림",
+      "dismissNotification": "알림 닫기"
     },
     "yamlEditor": {
       "title": "YAML 파일 편집",
@@ -616,7 +644,8 @@
       "fileNotFound": "파일을 찾을 수 없음",
       "networkError": "네트워크 오류",
       "watchStartFailed": "감시 시작 실패",
-      "watchStopFailed": "감시 중지 실패"
+      "watchStopFailed": "감시 중지 실패",
+      "runtimeStateReadFailed": "런타임 상태를 읽지 못했습니다"
     },
     "update": {
       "title": "업데이트",
@@ -698,7 +727,10 @@
         "transportSerial": "카드 리더(USB) 시리얼 일치",
         "cameraBodySerial": "카메라 바디 시리얼 일치: {{value}}",
         "cameraFolderStructure": "카메라 폴더 구조 일치 (PRIVATE/DCIM 구성)"
-      }
+      },
+      "noneAvailable": "현재 제안할 수 있는 UUID 업데이트가 없습니다.",
+      "taskNotFound": "SyncTask를 찾을 수 없습니다.",
+      "updated": "UUID 소스를 업데이트했습니다: {{taskName}}"
     },
     "saveRules": {
       "title": "저장 규칙 템플릿",
@@ -767,6 +799,25 @@
         "metadata": "메타데이터",
         "other": "기타"
       }
+    },
+    "exclusionSets": {
+      "title": "제외 세트",
+      "namePlaceholder": "세트 이름",
+      "newNamePlaceholder": "새 세트 이름",
+      "nameLabel": "세트 이름",
+      "patternsLabel": "패턴 (한 줄에 하나)",
+      "syntaxTitle": "패턴 문법:",
+      "syntaxWildcard": "와일드카드는 * 를 사용합니다 (예: *.txt)",
+      "syntaxNested": "하위 디렉터리는 ** 를 사용합니다 (예: node_modules/**)",
+      "syntaxOnePerLine": "한 줄에 패턴 하나",
+      "syntaxLimits": "최대 300개 패턴, 패턴당 255자",
+      "addSet": "제외 세트 추가"
+    },
+    "errorBoundary": {
+      "title": "문제가 발생했습니다",
+      "unexpected": "예기치 않은 오류가 발생했습니다",
+      "details": "오류 상세",
+      "retry": "다시 시도"
     }
   }
 }

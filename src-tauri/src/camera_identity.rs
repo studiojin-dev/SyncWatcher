@@ -382,4 +382,149 @@ mod tests {
         assert!(!camera_folder_signatures_match(used, "PRIVATE/AVCHD"));
         assert!(!camera_folder_signatures_match("", ""));
     }
+
+    // --- 누락 테스트 감사에서 더한 테스트 ---
+
+    fn write_image(folder: &Path, name: &str, serial: &str) {
+        fs::write(folder.join(name), build_tiff_with_body_serial(serial, true)).unwrap();
+    }
+
+    #[test]
+    fn body_serial_reads_only_the_five_newest_images() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("DCIM/100MSDCF");
+        fs::create_dir_all(&folder).unwrap();
+        // 가장 오래된 한 장만 다른 카메라로 찍혔다. 최근 5장만 보므로 결과에 영향이 없다.
+        write_image(&folder, "DSC00001.ARW", "OLD-BODY");
+        for index in 2..=6 {
+            write_image(&folder, &format!("DSC0000{index}.ARW"), "NEW-BODY");
+        }
+        assert_eq!(
+            read_camera_body_serial(temp.path()).as_deref(),
+            Some("NEW-BODY")
+        );
+
+        // 최근 5장 안에 다른 시리얼이 섞이면 여러 카메라가 쓴 카드로 본다.
+        write_image(&folder, "DSC00007.ARW", "OTHER-BODY");
+        assert_eq!(read_camera_body_serial(temp.path()), None);
+    }
+
+    #[test]
+    fn body_serial_prefers_the_highest_numbered_dcim_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let older = temp.path().join("DCIM/100MSDCF");
+        let newer = temp.path().join("DCIM/101MSDCF");
+        fs::create_dir_all(&older).unwrap();
+        fs::create_dir_all(&newer).unwrap();
+        for index in 1..=5 {
+            write_image(&older, &format!("DSC0000{index}.JPG"), "OLD-BODY");
+            write_image(&newer, &format!("DSC0010{index}.JPG"), "NEW-BODY");
+        }
+        assert_eq!(
+            read_camera_body_serial(temp.path()).as_deref(),
+            Some("NEW-BODY")
+        );
+    }
+
+    #[test]
+    fn body_serial_skips_unreadable_hidden_and_non_image_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("DCIM/100MSDCF");
+        let hidden = temp.path().join("DCIM/.Trashes");
+        fs::create_dir_all(&folder).unwrap();
+        fs::create_dir_all(&hidden).unwrap();
+        // 숨김 폴더의 이미지는 보지 않는다.
+        write_image(&hidden, "DSC09999.ARW", "TRASHED-BODY");
+        // EXIF가 없는 최신 파일, 이미지 확장자를 가진 폴더, 이미지가 아닌 파일은 건너뛴다.
+        fs::write(folder.join("DSC00009.JPG"), b"not a jpeg at all").unwrap();
+        fs::create_dir_all(folder.join("DSC00008.JPG")).unwrap();
+        fs::write(
+            folder.join("DSC00007.HIF"),
+            build_tiff_with_body_serial("HEIF-BODY", true),
+        )
+        .unwrap();
+        fs::write(
+            folder.join("dsc00001.jpeg"),
+            wrap_tiff_in_jpeg(&build_tiff_with_body_serial("REAL-BODY", false)),
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_camera_body_serial(temp.path()).as_deref(),
+            Some("REAL-BODY")
+        );
+    }
+
+    #[test]
+    fn dcim_folder_normalization_handles_short_lowercase_and_non_ascii_names() {
+        assert_eq!(normalize_dcim_folder("100msdcf"), "DCIM/###MSDCF");
+        assert_eq!(normalize_dcim_folder("999_FUJI"), "DCIM/###_FUJI");
+        assert_eq!(normalize_dcim_folder("100"), "DCIM/###");
+        assert_eq!(normalize_dcim_folder("10"), "DCIM/10");
+        assert_eq!(normalize_dcim_folder(""), "DCIM/");
+        assert_eq!(normalize_dcim_folder("Camera"), "DCIM/CAMERA");
+        // 멀티바이트 이름에서 문자 경계가 아닌 곳을 자르려다 패닉하지 않는다.
+        assert_eq!(normalize_dcim_folder("사진"), "DCIM/사진");
+        assert_eq!(normalize_dcim_folder("1사진"), "DCIM/1사진");
+        assert_eq!(normalize_dcim_folder("12é"), "DCIM/12é");
+    }
+
+    #[test]
+    fn folder_signature_ignores_hidden_and_file_entries_and_folds_case() {
+        let temp = tempfile::tempdir().unwrap();
+        for dir in [
+            "PRIVATE/sony",
+            "PRIVATE/.fseventsd",
+            "DCIM/100msdcf",
+            "DCIM/101MSDCF",
+            "DCIM/.Trashes",
+        ] {
+            fs::create_dir_all(temp.path().join(dir)).unwrap();
+        }
+        fs::write(temp.path().join("PRIVATE/readme.txt"), b"file").unwrap();
+        fs::write(temp.path().join("DCIM/102MSDCF"), b"file, not folder").unwrap();
+
+        assert_eq!(
+            read_camera_folder_signature(temp.path()).as_deref(),
+            Some("DCIM/###MSDCF|PRIVATE/SONY")
+        );
+    }
+
+    #[test]
+    fn probe_is_empty_for_missing_mount_or_non_camera_volume() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(
+            probe_camera_identity(&temp.path().join("unplugged-card")),
+            CameraIdentity::default()
+        );
+
+        // PRIVATE가 폴더가 아니라 파일인 일반 볼륨. DCIM만으로는 시그니처를 만들지 않는다.
+        fs::create_dir_all(temp.path().join("DCIM/100APPLE")).unwrap();
+        fs::write(temp.path().join("PRIVATE"), b"just a file").unwrap();
+        assert_eq!(probe_camera_identity(temp.path()), CameraIdentity::default());
+    }
+
+    #[test]
+    fn two_cards_from_the_same_camera_share_identity_evidence() {
+        // 듀얼 슬롯: 같은 바디가 포맷한 두 카드는 시리얼·폴더 구조가 같으므로
+        // 이 근거만으로는 카드를 구분할 수 없다 (호출자가 단독 근거로 쓰면 안 되는 이유).
+        let slot_a = tempfile::tempdir().unwrap();
+        let slot_b = tempfile::tempdir().unwrap();
+        for (card, folder, image) in [
+            (&slot_a, "DCIM/100MSDCF", "DSC00001.ARW"),
+            (&slot_b, "DCIM/101MSDCF", "DSC00101.ARW"),
+        ] {
+            fs::create_dir_all(card.path().join(folder)).unwrap();
+            fs::create_dir_all(card.path().join("PRIVATE/M4ROOT")).unwrap();
+            write_image(&card.path().join(folder), image, "03407347");
+        }
+        let a = probe_camera_identity(slot_a.path());
+        let b = probe_camera_identity(slot_b.path());
+        assert_eq!(a.body_serial.as_deref(), Some("03407347"));
+        assert_eq!(a, b);
+        assert!(camera_folder_signatures_match(
+            a.folder_signature.as_deref().unwrap(),
+            b.folder_signature.as_deref().unwrap()
+        ));
+    }
 }

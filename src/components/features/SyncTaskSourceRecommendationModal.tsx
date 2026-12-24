@@ -1,4 +1,6 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogSurface from '../ui/DialogSurface';
 import { useDialogAttention } from '../../hooks/useDialogAttention';
 import {
   CAMERA_EVIDENCE_CODES,
@@ -64,6 +66,8 @@ function SyncTaskSourceRecommendationModal({
 }: SyncTaskSourceRecommendationModalProps) {
   const { t } = useTranslation();
   useDialogAttention(opened);
+  const titleId = useId();
+  const descriptionId = useId();
 
   const describeEvidence = (item: SyncTaskSourceRecommendationEvidence): string => {
     const defaultValue = EVIDENCE_DEFAULTS[item.code];
@@ -88,15 +92,20 @@ function SyncTaskSourceRecommendationModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="neo-box w-full max-w-3xl max-h-[85vh] overflow-y-auto bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+      <DialogSurface
+        labelledBy={titleId}
+        describedBy={descriptionId}
+        onEscape={onClose}
+        className="neo-box w-full max-w-3xl max-h-[85vh] overflow-y-auto bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+      >
         <div className="sticky top-0 bg-[var(--bg-primary)] border-b-3 border-[var(--border-main)] p-5 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-heading font-black uppercase">
+            <h2 id={titleId} className="text-xl font-heading font-black uppercase">
               {t('sourceRecommendation.title', {
                 defaultValue: 'SyncTask Source Review',
               })}
             </h2>
-            <p className="text-sm font-mono text-[var(--text-secondary)] mt-1">
+            <p id={descriptionId} className="text-sm font-mono text-[var(--text-secondary)] mt-1">
               {t('sourceRecommendation.description', {
                 defaultValue:
                   'These tasks no longer match a mounted volume UUID. Nothing is changed automatically; review the evidence and choose an action.',
@@ -225,7 +234,7 @@ function SyncTaskSourceRecommendationModal({
             );
           })}
         </div>
-      </div>
+      </DialogSurface>
     </div>
   );
 }

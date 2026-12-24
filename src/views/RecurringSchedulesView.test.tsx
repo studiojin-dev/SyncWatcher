@@ -284,6 +284,99 @@ describe('RecurringSchedulesView', () => {
     expect(mockState.updateTask).not.toHaveBeenCalled();
   });
 
+  it('closes the untouched schedule editor on Escape', async () => {
+    mockState.tasks = [
+      {
+        id: 'task-1',
+        name: 'Repo->evo',
+        source: '/src',
+        target: '/dst',
+        checksumMode: false,
+        recurringSchedules: [
+          {
+            id: 'schedule-1',
+            cronExpression: '0 * * * *',
+            timezone: 'Asia/Seoul',
+            enabled: true,
+            checksumMode: false,
+            retentionCount: 20,
+          },
+        ],
+      },
+    ];
+
+    render(<RecurringSchedulesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit schedule' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the schedule editor open on Escape once a field was changed', async () => {
+    mockState.tasks = [
+      {
+        id: 'task-1',
+        name: 'Repo->evo',
+        source: '/src',
+        target: '/dst',
+        checksumMode: false,
+        recurringSchedules: [
+          {
+            id: 'schedule-1',
+            cronExpression: '0 * * * *',
+            timezone: 'Asia/Seoul',
+            enabled: true,
+            checksumMode: false,
+            retentionCount: 20,
+          },
+        ],
+      },
+    ];
+
+    render(<RecurringSchedulesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit schedule' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Minute' }), { target: { value: '25' } });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Minute' })).toHaveValue('25');
+  });
+
+  it('closes an untouched editor for an unsupported cron on Escape', async () => {
+    mockState.tasks = [
+      {
+        id: 'task-1',
+        name: 'Repo->evo',
+        source: '/src',
+        target: '/dst',
+        checksumMode: false,
+        recurringSchedules: [
+          {
+            id: 'schedule-1',
+            cronExpression: '*/15 9-17 * * 1-5',
+            timezone: 'Asia/Seoul',
+            enabled: true,
+            checksumMode: false,
+            retentionCount: 20,
+          },
+        ],
+      },
+    ];
+
+    render(<RecurringSchedulesView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit schedule' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await screen.findByText('Unsupported custom cron')).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('shows unsupported custom cron guidance and blocks saving', async () => {
     mockState.tasks = [
       {

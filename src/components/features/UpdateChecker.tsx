@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { Update } from '@tauri-apps/plugin-updater';
@@ -8,6 +8,7 @@ import { useDistribution } from '../../hooks/useDistribution';
 import { useSettings, type UpdateChannel } from '../../hooks/useSettings';
 import { getDistributionPolicy } from '../../utils/distributionPolicy';
 import { useToast } from '../ui/Toast';
+import DialogSurface from '../ui/DialogSurface';
 
 /**
  * 업데이트 상태를 나타내는 타입
@@ -317,6 +318,8 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
         void checkForUpdates('manual');
     }, [checkForUpdates, manualCheckRequestNonce]);
 
+    const titleId = useId();
+
     if (dismissed || state === 'idle' || state === 'checking') {
         return null;
     }
@@ -326,10 +329,15 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="w-[420px] border-4 border-[var(--border-main)] bg-[var(--bg-primary)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+            <DialogSurface
+                labelledBy={titleId}
+                busy={state === 'downloading' || state === 'installing'}
+                onEscape={state === 'available' || state === 'error' ? () => setDismissed(true) : undefined}
+                className="w-[420px] max-w-full border-4 border-[var(--border-main)] bg-[var(--bg-primary)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+            >
                 {/* Header */}
                 <div className="flex items-center justify-between border-b-4 border-[var(--border-main)] bg-[var(--accent-warning)] px-5 py-3">
-                    <h2 className="text-sm font-black uppercase tracking-wider text-black">
+                    <h2 id={titleId} className="text-sm font-black uppercase tracking-wider text-black">
                         {t('update.title')}
                     </h2>
                 </div>
@@ -373,7 +381,14 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
                             <p className="text-sm font-bold text-[var(--text-primary)]">
                                 {t('update.downloading')}
                             </p>
-                            <div className="h-4 w-full border-2 border-[var(--border-main)] bg-[var(--bg-secondary)]">
+                            <div
+                                role="progressbar"
+                                aria-label={t('update.downloading')}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={progress}
+                                className="h-4 w-full border-2 border-[var(--border-main)] bg-[var(--bg-secondary)]"
+                            >
                                 <div
                                     className="h-full bg-[var(--accent-success)] transition-all duration-200"
                                     style={{ width: `${progress}%` }}
@@ -386,13 +401,13 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
                     )}
 
                     {state === 'installing' && (
-                        <p className="text-sm font-bold text-[var(--text-primary)]">
+                        <p role="status" className="text-sm font-bold text-[var(--text-primary)]">
                             {t('update.installing')}
                         </p>
                     )}
 
                     {state === 'error' && (
-                        <div className="space-y-2">
+                        <div role="alert" className="space-y-2">
                             <p className="text-sm font-bold text-[var(--accent-error-text)]">
                                 {t('update.error')}
                             </p>
@@ -442,7 +457,7 @@ function UpdateChecker({ autoCheckEnabled, manualCheckRequestNonce }: UpdateChec
                         </button>
                     )}
                 </div>
-            </div>
+            </DialogSurface>
         </div>
     );
 }

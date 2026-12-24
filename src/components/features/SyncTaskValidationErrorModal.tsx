@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardAnimation } from '../ui/Animations';
+import DialogSurface from '../ui/DialogSurface';
 import type { RuntimeTaskValidationIssue } from '../../types/runtime';
 
 interface SyncTaskValidationErrorModalProps {
@@ -51,6 +52,9 @@ export default function SyncTaskValidationErrorModal({
     return [...new Set(names)];
   }, [issue]);
 
+  const titleId = useId();
+  const summaryId = useId();
+
   if (!opened || !issue) {
     return null;
   }
@@ -58,13 +62,19 @@ export default function SyncTaskValidationErrorModal({
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <CardAnimation>
-        <div className="neo-box p-6 w-full max-w-2xl bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
-          <h3 className="text-xl font-heading font-bold mb-3 uppercase text-[var(--accent-error-text)]">
+        <DialogSurface
+          role="alertdialog"
+          labelledBy={titleId}
+          describedBy={summaryId}
+          onEscape={onClose}
+          className="neo-box p-6 w-full max-w-2xl bg-[var(--bg-primary)] border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+        >
+          <h3 id={titleId} className="text-xl font-heading font-bold mb-3 uppercase text-[var(--accent-error-text)]">
             {t('syncTasks.validationModal.title', {
               defaultValue: 'Validation Error',
             })}
           </h3>
-          <p className="mb-3 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap">
+          <p id={summaryId} className="mb-3 text-[var(--text-primary)] font-mono text-sm whitespace-pre-wrap">
             {summary}
           </p>
           <p className="mb-5 text-sm text-[var(--text-secondary)] whitespace-pre-wrap">
@@ -126,7 +136,7 @@ export default function SyncTaskValidationErrorModal({
               })}
             </button>
           </div>
-        </div>
+        </DialogSurface>
       </CardAnimation>
     </div>
   );

@@ -12,9 +12,10 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardAnimation, FadeIn } from '../components/ui/Animations';
+import DialogSurface from '../components/ui/DialogSurface';
 import InlineDialogModal from '../components/ui/InlineDialogModal';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useToast } from '../components/ui/Toast';
@@ -1032,8 +1033,11 @@ function RecurringScheduleModal({
   const [enabled, setEnabled] = useState(true);
   const [checksumMode, setChecksumMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const modalTitleId = useId();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [unsupportedSchedule, setUnsupportedSchedule] = useState<RecurringSchedule | null>(null);
+  // 창을 열었을 때의 값. Esc 는 입력을 바꾸지 않았을 때만 창을 닫는다.
+  const initialDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!modalState) {
@@ -1060,11 +1064,37 @@ function RecurringScheduleModal({
     setEnabled(schedule.enabled);
     setChecksumMode(schedule.checksumMode);
     setErrorMessage(null);
+    initialDraftRef.current = JSON.stringify([
+      builder.preset,
+      builder.time,
+      sanitizeMinuteDraftValue(builder.time.slice(3, 5)),
+      builder.weekdays,
+      builder.dayOfMonth,
+      schedule.cronExpression,
+      schedule.timezone,
+      schedule.enabled,
+      schedule.checksumMode,
+    ]);
   }, [modalState]);
 
   if (!modalState) {
     return null;
   }
+
+  const isDirty =
+    initialDraftRef.current !== null &&
+    initialDraftRef.current !==
+      JSON.stringify([
+        preset,
+        timeValue,
+        hourlyMinute,
+        weekdays,
+        dayOfMonth,
+        cronExpression,
+        timezone,
+        enabled,
+        checksumMode,
+      ]);
 
   const applyGuidedCron = (
     nextPreset: Exclude<RecurringSchedulePreset, 'custom'>,
@@ -1155,13 +1185,19 @@ function RecurringScheduleModal({
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-sm">
       <CardAnimation>
-        <div className="neo-box w-full max-w-2xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+        <DialogSurface
+          labelledBy={modalTitleId}
+          busy={saving}
+          // 저장하지 않은 입력이 Esc 한 번으로 사라지지 않게, 바뀐 폼에서는 Esc 를 무시한다.
+          onEscape={saving || isDirty ? undefined : onClose}
+          className="neo-box w-full max-w-2xl bg-[var(--bg-primary)] p-6 border-3 border-[var(--border-main)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+        >
           <div className="mb-6 flex items-start justify-between gap-4 border-b-3 border-[var(--border-main)] pb-4">
             <div className="min-w-0">
               <p className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent-main-text)]">
                 {modalState.task.name}
               </p>
-              <h2 className="text-2xl font-heading font-black uppercase">
+              <h2 id={modalTitleId} className="text-2xl font-heading font-black uppercase">
                 {modalState.mode === 'create'
                   ? t('recurringSchedules.modal.addTitle')
                   : t('recurringSchedules.modal.editTitle')}
@@ -1369,7 +1405,7 @@ function RecurringScheduleModal({
             )}
 
             {displayedErrorMessage ? (
-              <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-3 py-2 text-sm text-[var(--accent-error-text)]">
+              <div role="alert" className="border-2 border-[var(--accent-error)] bg-[var(--accent-error-bg)] px-3 py-2 text-sm text-[var(--accent-error-text)]">
                 {displayedErrorMessage}
               </div>
             ) : null}
@@ -1396,7 +1432,7 @@ function RecurringScheduleModal({
               ) : null}
             </div>
           </div>
-        </div>
+        </DialogSurface>
       </CardAnimation>
     </div>
   );

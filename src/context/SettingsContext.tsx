@@ -232,6 +232,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
         applyTheme(settings.theme);
         i18n.changeLanguage(settings.language);
+        // 스크린 리더 발음과 CJK 글꼴 선택이 앱 언어를 따르도록 문서 언어를 맞춘다.
+        document.documentElement.setAttribute('lang', settings.language);
     }, [settings.theme, settings.language, loaded, applyTheme]);
 
     return (

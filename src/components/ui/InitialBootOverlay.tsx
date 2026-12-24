@@ -56,6 +56,8 @@ function InitialBootOverlay() {
 
   return (
     <div
+      role="status"
+      aria-busy="true"
       style={{
         position: 'fixed',
         inset: 0,

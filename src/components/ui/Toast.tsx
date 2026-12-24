@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, createContext, useContext, ReactNode } from 'react';
+import { useState, useEffect, useCallback, createContext, useContext, ReactNode, CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import { IconCheck, IconX, IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
@@ -55,14 +56,52 @@ export function ToastProvider({ children }: ToastProviderProps) {
     );
 }
 
+const VISUALLY_HIDDEN: CSSProperties = {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    padding: 0,
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+    border: 0,
+};
+
+function isUrgentToast(toast: Toast): boolean {
+    return toast.type === 'error' || toast.type === 'warning';
+}
+
 interface ToastContainerProps {
     toasts: Toast[];
     onRemove: (id: string) => void;
 }
 
 function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
+    const { t } = useTranslation();
+
+    // 라이브 리전은 내용이 들어오기 전에 이미 문서에 있어야 추가분이 읽힌다.
+    // 보이는 토스트와 별개로, 항상 렌더링되는 숨은 리전 두 개에 문구만 넣어 알린다.
+    // (보이는 토스트에 role 을 주면 닫기 버튼 이름까지 읽히고, 리전을 겹치면 두 번 읽힐 수 있다.)
+    // status/alert 는 기본이 aria-atomic=true 라, 토스트가 쌓일 때 앞선 문구까지 다시 읽지 않도록 끈다.
+    const urgent = toasts.filter(isUrgentToast);
+    const calm = toasts.filter((toast) => !isUrgentToast(toast));
+
     return (
+        <>
+        <div role="status" aria-atomic="false" data-toast-announcer="polite" style={VISUALLY_HIDDEN}>
+            {calm.map((toast) => (
+                <p key={toast.id}>{toast.message}</p>
+            ))}
+        </div>
+        <div role="alert" aria-atomic="false" data-toast-announcer="assertive" style={VISUALLY_HIDDEN}>
+            {urgent.map((toast) => (
+                <p key={toast.id}>{toast.message}</p>
+            ))}
+        </div>
         <div
+            role="region"
+            aria-label={t('common.notifications', { defaultValue: 'Notifications' })}
             style={{
                 position: 'fixed',
                 bottom: 'var(--space-6)',
@@ -80,6 +119,7 @@ function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
                 ))}
             </AnimatePresence>
         </div>
+        </>
     );
 }
 
@@ -89,6 +129,7 @@ interface ToastItemProps {
 }
 
 function ToastItem({ toast, onRemove }: ToastItemProps) {
+    const { t } = useTranslation();
     useEffect(() => {
         const timer = setTimeout(() => {
             onRemove(toast.id);
@@ -142,6 +183,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
 
     return (
         <motion.div
+            data-toast-type={toast.type}
             initial={{ opacity: 0, x: 50, scale: 0.9 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: 50, scale: 0.9 }}
@@ -159,10 +201,12 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
                 maxWidth: '320px',
             }}
         >
-            <span style={{ color: styles.iconColor }}>{getIcon()}</span>
+            <span aria-hidden="true" style={{ color: styles.iconColor }}>{getIcon()}</span>
             <span className="text-sm">{toast.message}</span>
             <button
+                type="button"
                 onClick={() => onRemove(toast.id)}
+                aria-label={t('common.dismissNotification', { defaultValue: 'Dismiss notification' })}
                 className="btn-ghost"
                 style={{
                     padding: 'var(--space-1)',
@@ -171,7 +215,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
                     background: 'transparent',
                 }}
             >
-                <IconX size={14} />
+                <IconX size={14} aria-hidden="true" />
             </button>
         </motion.div>
     );

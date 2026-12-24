@@ -10,7 +10,7 @@
       "cmdQuitFullQuitOption": "完全退出",
       "cmdQuitCancelOption": "取消",
       "cmdQuitPrompt": "是否退出程序？若 10 秒内无响应将自动退出。",
-      "autoUnmountConfirmNotification": "[{{taskName}}] No files were copied. Confirmation is required before unmount.",
+      "autoUnmountConfirmNotification": "[{{taskName}}] 没有复制任何文件。卸载前需要确认。",
       "backgroundNotification": "SyncWatcher 正在后台运行。",
       "backgroundIntroMessage": "关闭窗口后，SyncWatcher 仍可在后台运行。可在 设置 > 行为 中修改关闭动作。",
       "firstRunIntroTitle": "设置后台启动",
@@ -44,10 +44,14 @@
       "bytesPerSecond": "字节/秒",
       "analyzing": "分析中...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - 网络连接"
+      "networkCapacityUnavailable": "N/A - 网络连接",
+      "usageLabel": "{{name}} 已用存储空间"
     },
     "logs": {
-      "title": "任务日志"
+      "title": "任务日志",
+      "lineCount": "{{count}} 行",
+      "autoScroll": "自动滚动",
+      "empty": "未找到日志。"
     },
     "syncTasks": {
       "title": "同步任务",
@@ -82,10 +86,10 @@
       "confirmDryRun": "现在开始 Dry Run 吗？",
       "confirmWatchDisable": "要关闭该任务的 Watch Mode 吗？",
       "autoUnmountConfirmTitle": "自动卸载确认",
-      "autoUnmountConfirmMessage": "No files were copied in this watch sync for '{{taskName}}'. Unmount this volume now?",
-      "autoUnmountConfirmDetail": "Copied: {{files}} file(s) / {{bytes}}",
-      "autoUnmountConfirmKeepMounted": "Keep Mounted",
-      "autoUnmountConfirmUnmount": "Unmount Now",
+      "autoUnmountConfirmMessage": "'{{taskName}}' 的本次监控同步没有复制任何文件。现在卸载此卷吗？",
+      "autoUnmountConfirmDetail": "已复制：{{files}} 个文件 / {{bytes}}",
+      "autoUnmountConfirmKeepMounted": "保持挂载",
+      "autoUnmountConfirmUnmount": "立即卸载",
       "save": "保存",
       "cancel": "取消",
       "startSync": "开始同步",
@@ -121,21 +125,25 @@
         "sourceSourceOverlap": "同一任务的源路径不能重叠。",
         "targetIsSubdirOfSource": "目标不能位于源目录内部。",
         "duplicateTarget": "目标与其他任务目标路径冲突。",
-        "targetSubdirConflict": "目标不能成为其他任务目标的父/子路径。", "watchCycle": "监视任务不能形成循环。", "invalidInput": "任务包含无效输入。"
+        "targetSubdirConflict": "目标不能成为其他任务目标的父/子路径。", "watchCycle": "监视任务不能形成循环。", "invalidInput": "任务包含无效输入。",
+        "directoryPickerFailed": "无法打开文件夹选择器",
+        "pathRequired": "必须填写路径。",
+        "folderAccessRequired": "请通过“浏览”重新选择文件夹以授予访问权限。"
       },
       "validationModal": { "title": "同步任务验证", "affectedTasks": "受影响的任务", "source": "源", "target": "目标", "close": "关闭", "ruleDescriptions": { "sourceTargetOverlap": "源与目标路径不能重叠。", "sourceSourceOverlap": "同一任务的源路径不能相同或互为父子路径，否则文件会被复制两次。", "duplicateTarget": "每个任务必须使用唯一目标。", "targetSubdirConflict": "任务目标不能互相包含。", "watchCycle": "监视任务不能形成循环。", "invalidInput": "请修正无效输入。" } },
       "warnings": {
         "targetInWatchedSource": "允许无环的 watch 链路，但 downstream watch sync 会等待重叠写入成功完成后再开始。"
       },
-      "autoUnmountPendingStatus": "Unmount confirmation pending",
-      "autoUnmountCancelledStatus": "Unmount cancelled (kept mounted)",
-      "autoUnmountConfirmedStatus": "Unmount confirmed",
-      "autoUnmountSuppressedStatus": "Auto unmount is disabled for this session (kept mounted)",
-      "autoUnmountFailedStatus": "Unmount failed",
-      "dryRunSyncRequiresRerun": "Dry Run result is stale or unavailable. Run Dry Run again before syncing.",
+      "autoUnmountPendingStatus": "等待卸载确认",
+      "autoUnmountCancelledStatus": "已取消卸载（保持挂载）",
+      "autoUnmountConfirmedStatus": "已确认卸载",
+      "autoUnmountSuppressedStatus": "本次会话已禁用自动卸载（保持挂载）",
+      "autoUnmountFailedStatus": "卸载失败",
+      "dryRunSyncRequiresRerun": "模拟运行结果已过期或不可用。请在同步前重新执行模拟运行。",
       "saveRule": "保存规则",
       "saveRuleMirror": "保持源文件夹结构（默认）",
-      "saveRuleHint": "按此模板将文件分类到文件夹并重命名保存。可在设置中编辑模板。"
+      "saveRuleHint": "按此模板将文件分类到文件夹并重命名保存。可在设置中编辑模板。",
+      "watchModeOptions": "监控模式选项"
     },
     "recurringSchedules": {
       "title": "定期执行",
@@ -280,7 +288,8 @@
       "scanning": "扫描中...",
       "savedAs": "保存为 {{path}}",
       "previouslyCopied": "已跳过此任务复制过的 {{count}} 个文件",
-      "previouslyCopiedTruncated": "仅显示前 {{shown}} 个文件。"
+      "previouslyCopiedTruncated": "仅显示前 {{shown}} 个文件。",
+      "progressLabel": "模拟运行进度"
     },
     "orphan": {
       "title": "孤立文件",
@@ -298,32 +307,41 @@
     },
     "conflict": {
       "windowTitle": "冲突审查",
-      "queueTitle": "Needs Review",
-      "queueEmpty": "No pending conflict sessions.",
-      "queueCount": "{{count}} session(s)",
-      "queuePersistenceNote": "Sessions are in-memory only and reset when the app restarts.",
-      "queueNoItems": "No conflict sessions to review.",
-      "openReview": "Open Review Window",
-      "detectedAfterSync": "Sync completed. {{count}} item(s) need review because target is newer.",
-      "openNowPrompt": "Open the review window now?",
-      "autoUnmountSkipped": "Auto unmount skipped because conflict review is pending.",
-      "partialFailure": "{{count}} item(s) failed to process.",
-      "actionComplete": "Processed {{count}} item(s).",
-      "closeWithPendingConfirm": "Some items are still pending. Close and mark remaining items as skipped for this run?",
-      "noSessionSelected": "No conflict session selected.",
-      "previewTitle": "Source / Target Preview (Diff)",
-      "previewEmpty": "Select a file from the list below.",
-      "previewUnsupported": "Inline preview is unavailable for this file type. Open with OS preview.",
+      "queueTitle": "需要审查",
+      "queueEmpty": "没有待处理的冲突会话。",
+      "queueCount": "{{count}} 个会话",
+      "queuePersistenceNote": "会话仅保存在内存中，重启应用后会重置。",
+      "queueNoItems": "没有需要审查的冲突会话。",
+      "openReview": "打开审查窗口",
+      "detectedAfterSync": "同步完成。{{count}} 个项目因目标较新而需要审查。",
+      "openNowPrompt": "现在打开审查窗口吗？",
+      "autoUnmountSkipped": "由于有冲突等待审查，已跳过自动卸载。",
+      "partialFailure": "{{count}} 个项目处理失败。",
+      "actionComplete": "已处理 {{count}} 个项目。",
+      "closeWithPendingConfirm": "仍有未处理的项目。关闭并将剩余项目标记为本次跳过吗？",
+      "noSessionSelected": "未选择冲突会话。",
+      "previewTitle": "源 / 目标预览 (差异)",
+      "previewEmpty": "请从下方列表中选择一个文件。",
+      "previewUnsupported": "此文件类型不支持内置预览。请使用系统预览打开。",
       "previewLoadFailed": "无法加载预览。", "previewOpenHint": "请用系统查看器打开文件。",
-      "listTitle": "Needs Review File List",
-      "listEmpty": "No items to display.",
-      "confirmForceCopy": "Force copy cannot be undone. Continue?",
-      "forceCopy": "Force Copy",
-      "confirmSafeCopy": "Rename target then copy source. Continue?",
-      "safeCopy": "Rename then Copy (Safer)",
-      "confirmSkip": "Skip for this run. This conflict can happen again next sync. Continue?",
-      "skip": "Do Nothing",
-      "safeCopyHint": "Renaming target before copy is safer because it preserves the current target file."
+      "listTitle": "需要审查的文件列表",
+      "listEmpty": "没有可显示的项目。",
+      "confirmForceCopy": "强制复制无法撤销。要继续吗？",
+      "forceCopy": "强制复制",
+      "confirmSafeCopy": "将重命名目标后复制源文件。要继续吗？",
+      "safeCopy": "重命名后复制（更安全）",
+      "confirmSkip": "本次跳过。下次同步时可能再次发生此冲突。要继续吗？",
+      "skip": "不做任何操作",
+      "safeCopyHint": "复制前重命名目标更安全，因为这样可以保留当前的目标文件。",
+      "openSource": "打开源文件",
+      "openTarget": "打开目标文件",
+      "selectionSummary": "待处理 {{pending}} · 已选择 {{selected}}",
+      "sessionPending": "待处理 {{pending}}/{{total}}",
+      "selectItem": "选择 {{path}}",
+      "fieldSize": "大小",
+      "fieldModified": "修改时间",
+      "fieldCreated": "创建时间",
+      "fieldNote": "备注"
     },
     "activityLog": {
       "title": "活动日志",
@@ -391,6 +409,11 @@
         "tasks": "同步任务",
         "exclusionSets": "排除集合",
         "runtime": "应用运行时"
+      },
+      "status": {
+        "done": "完成",
+        "loading": "加载中",
+        "pending": "等待中"
       }
     },
     "sync": {
@@ -425,7 +448,8 @@
       "fileFailed": "失败",
       "fileCopiedNew": "已复制（新增）",
       "fileCopiedModified": "已复制（修改）",
-      "noEntries": "没有记录任何已复制文件。"
+      "noEntries": "没有记录任何已复制文件。",
+      "progressLabel": "同步进度"
     },
     "help": {
       "title": "帮助与文档",
@@ -477,7 +501,7 @@
         "conflictOrphan": {
           "title": "冲突 / 清理工作流",
           "description": "安全处理“目标更新更晚”和“仅目标存在”文件的流程。",
-          "targetNewerActions": "在 Conflict Review 中可选择三种动作：Force Copy、Rename then Copy（更安全）、Do Nothing。",
+          "targetNewerActions": "在冲突审查中可选择三种操作：强制复制、重命名后复制（更安全）、不做任何操作。",
           "memorySession": "冲突会话仅保存在内存中，重启应用后会清空。",
           "autoUnmountSkip": "若仍有待处理冲突，会跳过自动 unmount。",
           "orphanWorkflow": "清理仅目标存在文件需要 Orphan 扫描 -> 选择 -> 删除确认，删除不可恢复。"
@@ -491,7 +515,7 @@
           "autoCopyOnInsert": "插入 SD 卡等可移动磁盘时会自动执行复制。你可以在设置中启用复制完成后自动卸载。"
         },
         "mcpControl": {
-          "title": "MCP Control",
+          "title": "MCP 控制",
           "description": "说明本地 MCP 客户端如何安全地控制正在运行的应用。",
           "runningAppOnly": "SyncWatcher 将 MCP 暴露为连接到运行中应用的轻量 stdio relay。relay 本身不会直接执行同步逻辑。",
           "enableFirst": "请先在 Settings 中开启 Enable MCP Control。MCP 默认是关闭的，也不会自动启动应用。",
@@ -584,7 +608,11 @@
       "loading": "加载中...",
       "error": "错误",
       "success": "成功",
-      "warning": "警告"
+      "warning": "警告",
+      "on": "开",
+      "off": "关",
+      "notifications": "通知",
+      "dismissNotification": "关闭通知"
     },
     "yamlEditor": {
       "title": "编辑 YAML 文件",
@@ -607,7 +635,8 @@
       "fileNotFound": "文件未找到",
       "networkError": "网络错误",
       "watchStartFailed": "启动监控失败",
-      "watchStopFailed": "停止监控失败"
+      "watchStopFailed": "停止监控失败",
+      "runtimeStateReadFailed": "无法读取运行时状态"
     },
     "update": {
       "title": "更新",
@@ -689,7 +718,10 @@
         "transportSerial": "读卡器（USB）序列号匹配",
         "cameraBodySerial": "相机机身序列号匹配：{{value}}",
         "cameraFolderStructure": "相机文件夹结构匹配（PRIVATE/DCIM）"
-      }
+      },
+      "noneAvailable": "目前没有可建议的 UUID 更新。",
+      "taskNotFound": "未找到同步任务。",
+      "updated": "已更新 UUID 源：{{taskName}}"
     },
     "saveRules": {
       "title": "保存规则模板",
@@ -758,6 +790,25 @@
         "metadata": "元数据",
         "other": "其他"
       }
+    },
+    "exclusionSets": {
+      "title": "排除集合",
+      "namePlaceholder": "集合名称",
+      "newNamePlaceholder": "新集合名称",
+      "nameLabel": "集合名称",
+      "patternsLabel": "模式（每行一个）",
+      "syntaxTitle": "模式语法：",
+      "syntaxWildcard": "使用 * 作为通配符（例如 *.txt）",
+      "syntaxNested": "使用 ** 匹配嵌套目录（例如 node_modules/**）",
+      "syntaxOnePerLine": "每行一个模式",
+      "syntaxLimits": "最多 300 个模式，每个最多 255 个字符",
+      "addSet": "添加排除集合"
+    },
+    "errorBoundary": {
+      "title": "出现问题",
+      "unexpected": "发生意外错误",
+      "details": "错误详情",
+      "retry": "重试"
     }
   }
 }

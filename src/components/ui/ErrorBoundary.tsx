@@ -1,4 +1,10 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import i18n from 'i18next';
+
+// i18n 초기화 전에 오류가 나도 문구가 비지 않도록 영어 기본값으로 되돌린다.
+function translate(key: string, fallback: string): string {
+  return i18n.isInitialized ? i18n.t(key, { defaultValue: fallback }) : fallback;
+}
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -53,23 +59,23 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
       }
 
       return (
-        <div style={{
+        <div role="alert" style={{
           padding: 'var(--space-8)',
           textAlign: 'center',
           maxWidth: '600px',
           margin: '0 auto'
         }}>
-          <div style={{
+          <div aria-hidden="true" style={{
             fontSize: '48px',
             marginBottom: 'var(--space-4)'
           }}>
             ⚠️
           </div>
           <h2 className="text-xl" style={{ marginBottom: 'var(--space-4)' }}>
-            Something went wrong
+            {translate('errorBoundary.title', 'Something went wrong')}
           </h2>
           <p className="text-sm text-secondary" style={{ marginBottom: 'var(--space-6)' }}>
-            {this.state.error?.message || 'An unexpected error occurred'}
+            {this.state.error?.message || translate('errorBoundary.unexpected', 'An unexpected error occurred')}
           </p>
           <details style={{
             textAlign: 'left',
@@ -79,7 +85,7 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
             borderRadius: '8px'
           }}>
             <summary className="text-xs text-tertiary" style={{ cursor: 'pointer' }}>
-              Error Details
+              {translate('errorBoundary.details', 'Error Details')}
             </summary>
             <pre className="text-xs" style={{
               marginTop: 'var(--space-2)',
@@ -90,10 +96,11 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
             </pre>
           </details>
           <button
+            type="button"
             onClick={this.handleReset}
             className="btn-primary"
           >
-            Try Again
+            {translate('errorBoundary.retry', 'Try Again')}
           </button>
         </div>
       );

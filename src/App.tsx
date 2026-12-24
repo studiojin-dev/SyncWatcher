@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { MotionConfig } from 'framer-motion';
 import { deferUnlisten, listen } from './utils/tauriEvents';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -1060,9 +1061,11 @@ function App() {
       <ErrorBoundary>
         <DistributionProvider>
           <SettingsProvider>
-            <ToastProvider>
-              <ConflictReviewWindow />
-            </ToastProvider>
+            <MotionConfig reducedMotion="user">
+              <ToastProvider>
+                <ConflictReviewWindow />
+              </ToastProvider>
+            </MotionConfig>
           </SettingsProvider>
         </DistributionProvider>
       </ErrorBoundary>
@@ -1076,9 +1079,12 @@ function App() {
           <SyncTasksProvider>
             <ExclusionSetsProvider>
               <SaveRuleTemplatesProvider>
-                <ToastProvider>
-                  <AppContent />
-                </ToastProvider>
+                {/* reducedMotion="user": 시스템의 '동작 줄이기' 설정 시 이동/크기 애니메이션을 끈다. */}
+                <MotionConfig reducedMotion="user">
+                  <ToastProvider>
+                    <AppContent />
+                  </ToastProvider>
+                </MotionConfig>
               </SaveRuleTemplatesProvider>
             </ExclusionSetsProvider>
           </SyncTasksProvider>

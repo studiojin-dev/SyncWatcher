@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { useSettings } from '../../hooks/useSettings';
@@ -8,6 +8,7 @@ import {
     getDistributionPolicy,
     type SupporterProvider,
 } from '../../utils/distributionPolicy';
+import DialogSurface from '../ui/DialogSurface';
 
 type ActivationState =
     | 'idle'
@@ -259,6 +260,10 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
         onClose();
     }, [onClose]);
 
+    const titleId = useId();
+    const keyDescriptionId = useId();
+    const errorId = useId();
+
     if (!open) return null;
 
     const policy = getDistributionPolicy(distribution);
@@ -267,16 +272,23 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="w-[440px] border-4 border-[var(--border-main)] bg-[var(--bg-primary)] shadow-[8px_8px_0_0_var(--shadow-color)]">
+            <DialogSurface
+                labelledBy={titleId}
+                busy={isBusy}
+                onEscape={isBusy ? undefined : handleClose}
+                className="w-[440px] max-w-full border-4 border-[var(--border-main)] bg-[var(--bg-primary)] shadow-[8px_8px_0_0_var(--shadow-color)]"
+            >
                 <div className="flex items-center justify-between border-b-4 border-[var(--border-main)] bg-[var(--accent-warning)] px-5 py-3">
-                    <h2 className="text-sm font-black uppercase tracking-wider text-black">
+                    <h2 id={titleId} className="text-sm font-black uppercase tracking-wider text-black">
                         {isAppStoreBuild ? t('license.appStoreTitle') : t('license.title')}
                     </h2>
                     <button
+                        type="button"
                         onClick={handleClose}
+                        aria-label={t('common.close')}
                         className="text-black font-black text-lg hover:opacity-70 transition-opacity"
                     >
-                        ✕
+                        <span aria-hidden="true">✕</span>
                     </button>
                 </div>
 
@@ -312,7 +324,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                                 </div>
                             </div>
                             {state === 'error' && errorMessage && (
-                                <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
+                                <div role="alert" className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
                                     <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
@@ -333,7 +345,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                                 </div>
                             </div>
                             {state === 'error' && errorMessage && (
-                                <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
+                                <div role="alert" className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
                                     <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
@@ -342,7 +354,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                         </>
                     ) : (
                         <>
-                            <p className="text-xs text-[var(--text-secondary)]">
+                            <p id={keyDescriptionId} className="text-xs text-[var(--text-secondary)]">
                                 {t('license.enterKeyDescription')}
                             </p>
                             <input
@@ -350,14 +362,17 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                                 value={licenseKey}
                                 onChange={(e) => setLicenseKey(e.target.value)}
                                 placeholder={t('license.keyPlaceholder')}
+                                aria-label={t('license.keyPlaceholder')}
+                                aria-describedby={state === 'error' && errorMessage ? `${keyDescriptionId} ${errorId}` : keyDescriptionId}
+                                aria-invalid={state === 'error' ? true : undefined}
                                 disabled={state === 'activating'}
-                                className="w-full border-3 border-[var(--border-main)] bg-[var(--bg-secondary)] px-4 py-3 font-mono text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:shadow-[4px_4px_0_0_var(--shadow-color)] transition-shadow disabled:opacity-50"
+                                className="w-full border-3 border-[var(--border-main)] bg-[var(--bg-secondary)] px-4 py-3 font-mono text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:outline-3 focus-visible:outline-[var(--accent-main-text)] focus-visible:outline-offset-2 focus:shadow-[4px_4px_0_0_var(--shadow-color)] transition-shadow disabled:opacity-50"
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') void handleActivate();
                                 }}
                             />
                             {state === 'error' && errorMessage && (
-                                <div className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
+                                <div id={errorId} role="alert" className="border-2 border-[var(--accent-error)] bg-[var(--accent-error)]/10 p-3">
                                     <p className="text-xs font-bold text-[var(--accent-error-text)]">
                                         {errorMessage}
                                     </p>
@@ -432,7 +447,7 @@ function LicenseActivation({ open, onClose }: { open: boolean; onClose: () => vo
                         </>
                     )}
                 </div>
-            </div>
+            </DialogSurface>
         </div>
     );
 }

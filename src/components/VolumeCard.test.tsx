@@ -59,4 +59,42 @@ describe('VolumeCard', () => {
     expect(screen.getByText('/Volumes/NAS')).toBeInTheDocument();
     expect(screen.getByText('N/A - 네트워크 연결')).toBeInTheDocument();
   });
+  it('exposes disk usage as a meter with a percentage', () => {
+    render(
+      <VolumeCard
+        volume={{
+          name: 'USB',
+          mount_point: '/Volumes/USB',
+          total_bytes: 200,
+          available_bytes: 50,
+          is_network: false,
+          is_removable: true,
+        }}
+      />
+    );
+
+    const meter = screen.getByRole('meter');
+    expect(meter).toHaveAttribute('aria-valuenow', '75');
+    expect(meter).toHaveAttribute('aria-valuetext', '75%');
+  });
+
+  it('describes an unknown capacity in words instead of an empty meter', () => {
+    render(
+      <VolumeCard
+        volume={{
+          name: 'NAS',
+          mount_point: '/Volumes/NAS',
+          total_bytes: null,
+          available_bytes: null,
+          is_network: true,
+          is_removable: false,
+        }}
+      />
+    );
+
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+    const usage = screen.getByRole('img', { name: /N\/A - 네트워크 연결$/ });
+    expect(usage).not.toHaveAttribute('aria-valuenow');
+    expect(usage).not.toHaveAttribute('aria-valuemax');
+  });
 });

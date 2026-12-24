@@ -102,6 +102,7 @@ function SettingsView() {
                                 {t('settings.language')}
                             </label>
                             <Select
+                                aria-label={t('settings.language')}
                                 value={settings.language}
                                 onChange={(value) => value && updateSettings({ language: value })}
                                 data={languages}
@@ -130,6 +131,7 @@ function SettingsView() {
                                 {t('settings.darkMode')}
                             </label>
                             <Select
+                                aria-label={t('settings.darkMode')}
                                 value={settings.theme}
                                 onChange={(value) => value && updateSettings({ theme: value as 'light' | 'dark' | 'system' })}
                                 data={themes}
@@ -157,6 +159,7 @@ function SettingsView() {
                                 {t('settings.dataUnit')}
                             </label>
                             <Select
+                                aria-label={t('settings.dataUnit')}
                                 value={settings.dataUnitSystem}
                                 onChange={(value) => value && updateSettings({
                                     dataUnitSystem: value as DataUnitSystem,
@@ -196,6 +199,7 @@ function SettingsView() {
                             </label>
                             <div className="flex gap-2">
                                 <input
+                                    aria-label={t('settings.stateLocation')}
                                     value={settings.stateLocation}
                                     onChange={(e) => updateSettings({
                                         stateLocation: e.target.value,
@@ -210,6 +214,8 @@ function SettingsView() {
                                     placeholder={t('settings.stateLocationPlaceholder')}
                                 />
                                 <button
+                                    type="button"
+                                    aria-label={`${t('common.browse')}: ${t('settings.stateLocation')}`}
                                     onClick={() => handleBrowseFolder('stateLocation')}
                                     className="px-4 font-bold uppercase border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)]"
                                 >
@@ -224,6 +230,7 @@ function SettingsView() {
                                 {t('settings.maxLogLines')}
                             </label>
                             <input
+                                aria-label={t('settings.maxLogLines')}
                                 type="number"
                                 min="100"
                                 max="100000"
@@ -289,6 +296,7 @@ function SettingsView() {
                                 </div>
                             </div>
                             <Switch
+                                aria-label={t('settings.mcpEnabled')}
                                 size="md"
                                 checked={settings.mcpEnabled}
                                 onChange={(e) => updateSettings({ mcpEnabled: e.currentTarget.checked })}
@@ -318,6 +326,7 @@ function SettingsView() {
                                 </div>
                             </div>
                             <Switch
+                                aria-label={t('settings.launchAtLogin')}
                                 size="md"
                                 checked={settings.launchAtLogin}
                                 onChange={(e) => {
@@ -335,6 +344,7 @@ function SettingsView() {
                                 </div>
                             </div>
                             <Select
+                                aria-label={t('settings.closeAction')}
                                 value={settings.closeAction}
                                 onChange={(value) => value && updateSettings({
                                     closeAction: value as 'quit' | 'background',
@@ -366,6 +376,7 @@ function SettingsView() {
                         <div className="flex justify-between items-center py-2 border-b border-dashed border-[var(--border-main)] last:border-0">
                             <span className="font-bold">{t('settings.notifications')}</span>
                             <Switch
+                                aria-label={t('settings.notifications')}
                                 size="md"
                                 checked={settings.notifications}
                                 onChange={(e) => updateSettings({ notifications: e.currentTarget.checked })}

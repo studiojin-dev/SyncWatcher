@@ -194,4 +194,76 @@ describe('SyncResultView', () => {
     fireEvent.click(screen.getByText('common.retry'));
     expect(onRequestRerun).toHaveBeenCalledTimes(1);
   });
+  it('exposes running progress to assistive technology', () => {
+    sessionState.current = {
+      taskId: 'task-1',
+      taskName: 'Task 1',
+      status: 'running',
+      result: {
+        entries: [],
+        files_copied: 0,
+        bytes_copied: 0,
+        errors: [],
+        conflictCount: 0,
+        hasPendingConflicts: false,
+        targetPreflight: null,
+      },
+      progress: { phase: 'copying', current: 1, total: 4 },
+    };
+
+    render(<SyncResultView taskId="task-1" taskName="Task 1" onBack={vi.fn()} />);
+
+    const bar = screen.getByRole('progressbar', { name: 'sync.progressLabel' });
+    expect(bar).toHaveAttribute('aria-valuenow', '25');
+    expect(bar).toHaveAttribute('aria-valuetext', 'sync.phaseCopying 25%');
+    expect(screen.getByRole('status')).toHaveTextContent('sync.statusRunning');
+  });
+
+  it('leaves the progress value indeterminate while totals are unknown', () => {
+    sessionState.current = {
+      taskId: 'task-1',
+      taskName: 'Task 1',
+      status: 'running',
+      result: {
+        entries: [],
+        files_copied: 0,
+        bytes_copied: 0,
+        errors: [],
+        conflictCount: 0,
+        hasPendingConflicts: false,
+        targetPreflight: null,
+      },
+      progress: { phase: 'scanningSource' },
+    };
+
+    render(<SyncResultView taskId="task-1" taskName="Task 1" onBack={vi.fn()} />);
+
+    const bar = screen.getByRole('progressbar');
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(bar).toHaveAttribute('aria-valuetext', 'sync.phaseScanningSource');
+  });
+
+  it('announces a terminal failure reason as an alert', () => {
+    sessionState.current = {
+      taskId: 'task-1',
+      taskName: 'Task 1',
+      status: 'failed',
+      result: {
+        entries: [],
+        files_copied: 0,
+        bytes_copied: 0,
+        errors: [],
+        conflictCount: 0,
+        hasPendingConflicts: false,
+        targetPreflight: null,
+      },
+      error: 'No space left on device (os error 28)',
+    };
+
+    render(<SyncResultView taskId="task-1" taskName="Task 1" onBack={vi.fn()} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No space left on device (os error 28)');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('sync.statusFailed');
+  });
 });

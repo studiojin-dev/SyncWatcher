@@ -622,4 +622,131 @@ mod tests {
             );
         }
     }
+
+    // --- 누락 테스트 감사에서 더한 테스트 ---
+
+    fn input_at<'a>(
+        path: &'a Path,
+        metadata: &'a MediaMetadata,
+        timestamp: NaiveDateTime,
+    ) -> RenderInput<'a> {
+        RenderInput {
+            relative_path: path,
+            category: MediaCategory::Image,
+            category_name: "Photo",
+            timestamp,
+            metadata,
+        }
+    }
+
+    fn at(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(year, month, day)
+            .unwrap()
+            .and_hms_opt(hour, minute, second)
+            .unwrap()
+    }
+
+    #[test]
+    fn date_tokens_are_zero_padded_and_distinguish_month_from_minute() {
+        let path = PathBuf::from("DSC1.JPG");
+        let metadata = MediaMetadata::default();
+        let input = input_at(&path, &metadata, at(2005, 1, 2, 3, 4, 5));
+
+        assert_eq!(
+            render_folder("{yyyy}/{MM}/{dd}/{HH}/{mm}/{ss}", &input).unwrap(),
+            PathBuf::from("2005/01/02/03/04/05")
+        );
+        // {MM}은 월, {mm}은 분이다.
+        assert_eq!(render_folder("{MM}", &input).unwrap(), PathBuf::from("01"));
+        assert_eq!(render_folder("{mm}", &input).unwrap(), PathBuf::from("04"));
+        assert_eq!(render_folder("{yy}", &input).unwrap(), PathBuf::from("05"));
+        assert_eq!(
+            render_folder("{date}", &input).unwrap(),
+            PathBuf::from("2005-01-02")
+        );
+        assert_eq!(
+            render_file_name("{time}", &input).unwrap(),
+            "030405.JPG"
+        );
+        assert_eq!(
+            render_file_name("{datetime}", &input).unwrap(),
+            "20050102_030405.JPG"
+        );
+    }
+
+    #[test]
+    fn date_token_names_are_case_sensitive() {
+        assert_eq!(Token::parse("MM"), Some(Token::Month));
+        assert_eq!(Token::parse("mm"), Some(Token::Minute));
+        assert_eq!(Token::parse("HH"), Some(Token::Hour));
+        for unknown in ["YYYY", "Mm", "DD", "hh", "SS", "Date", " yyyy", "yyyy ", ""] {
+            assert_eq!(Token::parse(unknown), None, "token {unknown:?}");
+            assert!(
+                validate_template(&format!("{{{unknown}}}"), true).is_err(),
+                "template {{{unknown}}}"
+            );
+        }
+        assert_eq!(
+            tokens_in("{yyyy}-{MM}/{name}_{mm}"),
+            vec![Token::Year4, Token::Month, Token::Name, Token::Minute]
+        );
+        // 잘못된 템플릿은 토큰이 없는 것으로 취급한다.
+        assert!(tokens_in("{yyyy}/{nope}").is_empty());
+    }
+
+    #[test]
+    fn date_tokens_handle_calendar_boundaries_and_two_digit_years() {
+        let path = PathBuf::from("DSC1.JPG");
+        let metadata = MediaMetadata::default();
+
+        let new_years_eve = input_at(&path, &metadata, at(2026, 12, 31, 23, 59, 59));
+        assert_eq!(
+            render_folder("{yyyy}/{yyyy}-{MM}-{dd}", &new_years_eve).unwrap(),
+            PathBuf::from("2026/2026-12-31")
+        );
+        assert_eq!(
+            render_file_name("{datetime}_{name}", &new_years_eve).unwrap(),
+            "20261231_235959_DSC1.JPG"
+        );
+
+        let leap_day = input_at(&path, &metadata, at(2024, 2, 29, 0, 0, 0));
+        assert_eq!(
+            render_folder("{date}/{time}", &leap_day).unwrap(),
+            PathBuf::from("2024-02-29/000000")
+        );
+
+        // 카메라 시계가 초기화된 파일(1980/1970)과 세기 경계.
+        let last_century = input_at(&path, &metadata, at(1999, 12, 31, 12, 0, 0));
+        assert_eq!(
+            render_folder("{yy}{MM}{dd}", &last_century).unwrap(),
+            PathBuf::from("991231")
+        );
+        let millennium = input_at(&path, &metadata, at(2000, 1, 1, 0, 0, 0));
+        assert_eq!(
+            render_folder("{yy}{MM}{dd}", &millennium).unwrap(),
+            PathBuf::from("000101")
+        );
+        let epoch = input_at(&path, &metadata, at(1970, 1, 1, 0, 0, 0));
+        assert_eq!(
+            render_folder("{yyyy}-{MM}-{dd}", &epoch).unwrap(),
+            PathBuf::from("1970-01-01")
+        );
+    }
+
+    #[test]
+    fn date_only_file_name_keeps_extension_and_same_second_files_collide() {
+        let metadata = MediaMetadata::default();
+        let timestamp = at(2026, 10, 22, 14, 3, 5);
+        let first = PathBuf::from("DCIM/100MSDCF/DSC00001.ARW");
+        let second = PathBuf::from("DCIM/100MSDCF/DSC00002.ARW");
+        // 연사로 같은 초에 찍힌 두 파일은 같은 이름이 된다. 충돌 접미사는 CollisionResolver가 붙인다.
+        assert_eq!(
+            render_file_name("{datetime}", &input_at(&first, &metadata, timestamp)).unwrap(),
+            "20261022_140305.ARW"
+        );
+        assert_eq!(
+            render_file_name("{datetime}", &input_at(&second, &metadata, timestamp)).unwrap(),
+            "20261022_140305.ARW"
+        );
+    }
 }

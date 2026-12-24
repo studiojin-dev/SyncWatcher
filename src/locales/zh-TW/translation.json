@@ -10,7 +10,7 @@
       "cmdQuitFullQuitOption": "完全結束",
       "cmdQuitCancelOption": "取消",
       "cmdQuitPrompt": "要結束程式嗎？若 10 秒內未回應將自動結束。",
-      "autoUnmountConfirmNotification": "[{{taskName}}] No files were copied. Confirmation is required before unmount.",
+      "autoUnmountConfirmNotification": "[{{taskName}}] 沒有複製任何檔案。卸載前需要確認。",
       "backgroundNotification": "SyncWatcher 正在背景運行。",
       "backgroundIntroMessage": "關閉視窗後，SyncWatcher 仍可在背景運行。可在 設定 > 行為 中變更關閉動作。",
       "firstRunIntroTitle": "設定背景啟動",
@@ -44,10 +44,14 @@
       "bytesPerSecond": "位元組/秒",
       "analyzing": "分析中...",
       "capacityUnavailable": "N/A",
-      "networkCapacityUnavailable": "N/A - 網路連接"
+      "networkCapacityUnavailable": "N/A - 網路連接",
+      "usageLabel": "{{name}} 已使用儲存空間"
     },
     "logs": {
-      "title": "任務日誌"
+      "title": "任務日誌",
+      "lineCount": "{{count}} 行",
+      "autoScroll": "自動捲動",
+      "empty": "找不到日誌。"
     },
     "syncTasks": {
       "title": "同步任務",
@@ -82,10 +86,10 @@
       "confirmDryRun": "現在開始 Dry Run 嗎？",
       "confirmWatchDisable": "要停用此任務的 Watch Mode 嗎？",
       "autoUnmountConfirmTitle": "自動卸載確認",
-      "autoUnmountConfirmMessage": "No files were copied in this watch sync for '{{taskName}}'. Unmount this volume now?",
-      "autoUnmountConfirmDetail": "Copied: {{files}} file(s) / {{bytes}}",
-      "autoUnmountConfirmKeepMounted": "Keep Mounted",
-      "autoUnmountConfirmUnmount": "Unmount Now",
+      "autoUnmountConfirmMessage": "'{{taskName}}' 的本次監控同步沒有複製任何檔案。現在卸載此磁碟區嗎？",
+      "autoUnmountConfirmDetail": "已複製：{{files}} 個檔案 / {{bytes}}",
+      "autoUnmountConfirmKeepMounted": "保持掛載",
+      "autoUnmountConfirmUnmount": "立即卸載",
       "save": "儲存",
       "cancel": "取消",
       "startSync": "開始同步",
@@ -121,21 +125,25 @@
         "sourceSourceOverlap": "同一任務的來源路徑不能重疊。",
         "targetIsSubdirOfSource": "目標不能位於來源目錄內部。",
         "duplicateTarget": "目標與其他任務目標路徑衝突。",
-        "targetSubdirConflict": "目標不能成為其他任務目標的父/子路徑。", "watchCycle": "監看任務不能形成循環。", "invalidInput": "任務包含無效輸入。"
+        "targetSubdirConflict": "目標不能成為其他任務目標的父/子路徑。", "watchCycle": "監看任務不能形成循環。", "invalidInput": "任務包含無效輸入。",
+        "directoryPickerFailed": "無法開啟資料夾選擇器",
+        "pathRequired": "必須填寫路徑。",
+        "folderAccessRequired": "請透過「瀏覽」重新選擇資料夾以授予存取權限。"
       },
       "validationModal": { "title": "同步任務驗證", "affectedTasks": "受影響的任務", "source": "來源", "target": "目標", "close": "關閉", "ruleDescriptions": { "sourceTargetOverlap": "來源與目標路徑不能重疊。", "sourceSourceOverlap": "同一任務的來源路徑不能相同或互為父子路徑，否則檔案會被複製兩次。", "duplicateTarget": "每個任務必須使用唯一目標。", "targetSubdirConflict": "任務目標不能互相包含。", "watchCycle": "監看任務不能形成循環。", "invalidInput": "請修正無效輸入。" } },
       "warnings": {
         "targetInWatchedSource": "允許無循環的 watch 鏈結，但 downstream watch sync 會等待重疊寫入成功完成後再開始。"
       },
-      "autoUnmountPendingStatus": "Unmount confirmation pending",
-      "autoUnmountCancelledStatus": "Unmount cancelled (kept mounted)",
-      "autoUnmountConfirmedStatus": "Unmount confirmed",
-      "autoUnmountSuppressedStatus": "Auto unmount is disabled for this session (kept mounted)",
-      "autoUnmountFailedStatus": "Unmount failed",
-      "dryRunSyncRequiresRerun": "Dry Run result is stale or unavailable. Run Dry Run again before syncing.",
+      "autoUnmountPendingStatus": "等待卸載確認",
+      "autoUnmountCancelledStatus": "已取消卸載（保持掛載）",
+      "autoUnmountConfirmedStatus": "已確認卸載",
+      "autoUnmountSuppressedStatus": "本次工作階段已停用自動卸載（保持掛載）",
+      "autoUnmountFailedStatus": "卸載失敗",
+      "dryRunSyncRequiresRerun": "模擬執行結果已過期或無法使用。請在同步前重新執行模擬執行。",
       "saveRule": "儲存規則",
       "saveRuleMirror": "保持來源資料夾結構（預設）",
-      "saveRuleHint": "依此範本將檔案分類到資料夾並重新命名儲存。可在設定中編輯範本。"
+      "saveRuleHint": "依此範本將檔案分類到資料夾並重新命名儲存。可在設定中編輯範本。",
+      "watchModeOptions": "監控模式選項"
     },
     "recurringSchedules": {
       "title": "定期執行",
@@ -280,7 +288,8 @@
       "scanning": "掃描中...",
       "savedAs": "儲存為 {{path}}",
       "previouslyCopied": "已略過此任務複製過的 {{count}} 個檔案",
-      "previouslyCopiedTruncated": "僅顯示前 {{shown}} 個檔案。"
+      "previouslyCopiedTruncated": "僅顯示前 {{shown}} 個檔案。",
+      "progressLabel": "模擬執行進度"
     },
     "orphan": {
       "title": "孤立檔案",
@@ -323,7 +332,16 @@
       "safeCopy": "重新命名後複製 (較安全)",
       "confirmSkip": "此次略過。下次同步時可能會再次發生。要繼續嗎？",
       "skip": "什麼都不做",
-      "safeCopyHint": "在複製前重新命名目標較安全，因為這樣可以保留當前的目標檔案。"
+      "safeCopyHint": "在複製前重新命名目標較安全，因為這樣可以保留當前的目標檔案。",
+      "openSource": "開啟來源檔案",
+      "openTarget": "開啟目標檔案",
+      "selectionSummary": "待處理 {{pending}} · 已選取 {{selected}}",
+      "sessionPending": "待處理 {{pending}}/{{total}}",
+      "selectItem": "選取 {{path}}",
+      "fieldSize": "大小",
+      "fieldModified": "修改時間",
+      "fieldCreated": "建立時間",
+      "fieldNote": "備註"
     },
     "activityLog": {
       "title": "活動日誌",
@@ -391,6 +409,11 @@
         "tasks": "同步任務",
         "exclusionSets": "排除集合",
         "runtime": "應用執行階段"
+      },
+      "status": {
+        "done": "完成",
+        "loading": "載入中",
+        "pending": "等待中"
       }
     },
     "sync": {
@@ -425,7 +448,8 @@
       "fileFailed": "失敗",
       "fileCopiedNew": "已複製（新增）",
       "fileCopiedModified": "已複製（修改）",
-      "noEntries": "沒有記錄任何已複製檔案。"
+      "noEntries": "沒有記錄任何已複製檔案。",
+      "progressLabel": "同步進度"
     },
     "help": {
       "title": "幫助與文件",
@@ -477,7 +501,7 @@
         "conflictOrphan": {
           "title": "衝突 / 清理工作流程",
           "description": "安全處理「目標更新更晚」和「僅目標存在」檔案的流程。",
-          "targetNewerActions": "在 Conflict Review 中可選擇三種動作：Force Copy、Rename then Copy（更安全）、Do Nothing。",
+          "targetNewerActions": "在衝突審核中可選擇三種動作：強制複製、重新命名後複製 (較安全)、什麼都不做。",
           "memorySession": "衝突工作階段僅儲存在記憶體中，重啟應用程式後會清空。",
           "autoUnmountSkip": "若仍有待處理衝突，會跳過自動 unmount。",
           "orphanWorkflow": "清理僅目標存在檔案需要 Orphan 掃描 -> 選擇 -> 刪除確認，刪除不可復原。"
@@ -491,7 +515,7 @@
           "autoCopyOnInsert": "插入 SD 卡等可攜式磁碟時會自動執行複製。你可以在設定中啟用複製完成後自動卸載。"
         },
         "mcpControl": {
-          "title": "MCP Control",
+          "title": "MCP 控制",
           "description": "說明本機 MCP 用戶端如何安全地控制正在執行的應用程式。",
           "runningAppOnly": "SyncWatcher 將 MCP 提供為連到執行中應用程式的輕量 stdio relay。relay 本身不會直接執行同步邏輯。",
           "enableFirst": "請先在 Settings 中開啟 Enable MCP Control。MCP 預設為關閉，也不會自動啟動應用程式。",
@@ -584,7 +608,11 @@
       "loading": "載入中...",
       "error": "錯誤",
       "success": "成功",
-      "warning": "警告"
+      "warning": "警告",
+      "on": "開",
+      "off": "關",
+      "notifications": "通知",
+      "dismissNotification": "關閉通知"
     },
     "yamlEditor": {
       "title": "編輯 YAML 檔案",
@@ -607,7 +635,8 @@
       "fileNotFound": "找不到檔案",
       "networkError": "網路錯誤",
       "watchStartFailed": "啟動監控失敗",
-      "watchStopFailed": "停止監控失敗"
+      "watchStopFailed": "停止監控失敗",
+      "runtimeStateReadFailed": "無法讀取執行階段狀態"
     },
     "update": {
       "title": "更新",
@@ -689,7 +718,10 @@
         "transportSerial": "讀卡機（USB）序號相符",
         "cameraBodySerial": "相機機身序號相符：{{value}}",
         "cameraFolderStructure": "相機資料夾結構相符（PRIVATE/DCIM）"
-      }
+      },
+      "noneAvailable": "目前沒有可建議的 UUID 更新。",
+      "taskNotFound": "找不到同步任務。",
+      "updated": "已更新 UUID 來源：{{taskName}}"
     },
     "saveRules": {
       "title": "儲存規則範本",
@@ -758,6 +790,25 @@
         "metadata": "中繼資料",
         "other": "其他"
       }
+    },
+    "exclusionSets": {
+      "title": "排除集合",
+      "namePlaceholder": "集合名稱",
+      "newNamePlaceholder": "新集合名稱",
+      "nameLabel": "集合名稱",
+      "patternsLabel": "模式（每行一個）",
+      "syntaxTitle": "模式語法：",
+      "syntaxWildcard": "使用 * 作為萬用字元（例如 *.txt）",
+      "syntaxNested": "使用 ** 比對巢狀目錄（例如 node_modules/**）",
+      "syntaxOnePerLine": "每行一個模式",
+      "syntaxLimits": "最多 300 個模式，每個最多 255 個字元",
+      "addSet": "新增排除集合"
+    },
+    "errorBoundary": {
+      "title": "發生問題",
+      "unexpected": "發生未預期的錯誤",
+      "details": "錯誤詳細資訊",
+      "retry": "重試"
     }
   }
 }

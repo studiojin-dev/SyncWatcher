@@ -257,6 +257,24 @@ describe('useSettings', () => {
         expect(document.documentElement.classList.add).toHaveBeenCalledWith('dark');
     });
 
+    it('keeps the document language in step with the app language', async () => {
+        const { result } = renderHook(() => useSettings(), { wrapper });
+
+        await waitFor(() => {
+            expect(result.current.loaded).toBe(true);
+        });
+        expect(document.documentElement.setAttribute).toHaveBeenCalledWith(
+            'lang',
+            DEFAULT_SETTINGS.language,
+        );
+
+        act(() => {
+            result.current.updateSettings({ language: 'ja' });
+        });
+
+        expect(document.documentElement.setAttribute).toHaveBeenCalledWith('lang', 'ja');
+    });
+
     it('removes explicit theme attributes when theme is set to system', async () => {
         mockInvoke.mockResolvedValueOnce({
             settings: {

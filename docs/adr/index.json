@@ -1,5 +1,21 @@
 [
   {
+    "id": "ADR-20261223-0042-OLK",
+    "title": "Orphan cleanup deletes the link, not what it points to",
+    "tags": [
+      "sync-engine",
+      "orphan-cleanup",
+      "symlink",
+      "path-validation",
+      "safety",
+      "macos"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-23",
+    "tldr": "Orphan cleanup never resolves symbolic links. A selected link is removed as a link, a path that passes through a link is skipped, and the target root itself is never a delete candidate.",
+    "path": "docs/adr/ADR-20261223-0042-OLK-orphan-cleanup-deletes-the-link-not-its-target.md"
+  },
+  {
     "id": "ADR-20261211-0041-THM",
     "title": "Sony video thumbnail exclusion in camera presets",
     "tags": [

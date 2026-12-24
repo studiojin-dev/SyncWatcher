@@ -392,4 +392,133 @@ mod tests {
             MediaMetadata::default()
         );
     }
+
+    // --- 누락 테스트 감사에서 더한 테스트 ---
+
+    fn naive(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(year, month, day)
+            .unwrap()
+            .and_hms_opt(hour, minute, second)
+            .unwrap()
+    }
+
+    #[test]
+    fn rejects_impossible_or_partial_exif_dates() {
+        for value in [
+            "2026:02:30 10:00:00",
+            "2026:13:01 00:00:00",
+            "2026:10:22 24:00:00",
+            "2026:10:22 14:60:00",
+            "2026:10:22",
+            "14:03:55",
+            "22/10/2026 14:03:55",
+            "10/22/2026 2:03:55 PM",
+            "2026년 10월 22일",
+            "not a date",
+        ] {
+            assert_eq!(parse_exif_date_time(value), None, "value {value:?}");
+        }
+        // 구분자 변형과 앞뒤 공백은 받아들인다.
+        let expected = naive(2026, 10, 22, 14, 3, 55);
+        assert_eq!(
+            parse_exif_date_time("  2026:10:22 14:03:55  "),
+            Some(expected)
+        );
+        assert_eq!(parse_exif_date_time("2026-10-22T14:03:55"), Some(expected));
+        assert_eq!(
+            parse_exif_date_time("2024:02:29 00:00:00"),
+            Some(naive(2024, 2, 29, 0, 0, 0))
+        );
+    }
+
+    #[test]
+    fn exif_date_falls_back_to_date_time_when_original_is_unusable() {
+        let fields = ExifFields {
+            date_time_original: Some("0000:00:00 00:00:00".to_string()),
+            date_time: Some("2026:10:22 14:03:55".to_string()),
+            ..ExifFields::default()
+        };
+        assert_eq!(
+            MediaMetadata::from(fields).captured_at,
+            Some(naive(2026, 10, 22, 14, 3, 55))
+        );
+
+        let fields = ExifFields {
+            date_time_original: Some("garbage".to_string()),
+            date_time: Some("also garbage".to_string()),
+            ..ExifFields::default()
+        };
+        assert_eq!(MediaMetadata::from(fields).captured_at, None);
+    }
+
+    #[test]
+    fn rfc3339_keeps_the_recorded_wall_clock_for_any_offset() {
+        let expected = naive(2026, 10, 22, 14, 3, 55);
+        for value in [
+            "2026-10-22T14:03:55+09:00",
+            "2026-10-22T14:03:55-08:00",
+            "2026-10-22T14:03:55Z",
+            " 2026-10-22T14:03:55+05:30 ",
+        ] {
+            assert_eq!(parse_rfc3339_local(value), Some(expected), "value {value:?}");
+        }
+        // 날짜가 바뀌는 시간대여도 기록된 날짜를 쓴다 (UTC로는 전날).
+        assert_eq!(
+            parse_rfc3339_local("2026-01-01T00:30:00+09:00"),
+            Some(naive(2026, 1, 1, 0, 30, 0))
+        );
+        for value in ["2026-10-22T14:03:55", "2026-10-22", "", "2026-13-01T00:00:00Z"] {
+            assert_eq!(parse_rfc3339_local(value), None, "value {value:?}");
+        }
+    }
+
+    #[test]
+    fn sidecar_creation_date_handles_quotes_and_malformed_tags() {
+        let expected = naive(2026, 10, 22, 14, 3, 55);
+        assert_eq!(
+            parse_sony_sidecar_creation_date("<CreationDate value='2026-10-22T14:03:55+09:00'/>"),
+            Some(expected)
+        );
+        for xml in [
+            "",
+            "<Duration value=\"300\"/>",
+            "<CreationDate/>",
+            "<CreationDate value=2026-10-22T14:03:55+09:00/>",
+            "<CreationDate value=\"2026-10-22T14:03:55+09:00/>",
+            "<CreationDate value=\"\"/>",
+            "<CreationDate value=\"yesterday\"/>",
+            // 값이 다른 태그에 있으면 쓰지 않는다.
+            "<CreationDate><Other value=\"2026-10-22T14:03:55+09:00\"/></CreationDate>",
+            "<CreationDate value=",
+        ] {
+            assert_eq!(parse_sony_sidecar_creation_date(xml), None, "xml {xml:?}");
+        }
+    }
+
+    #[test]
+    fn embedded_capture_time_ignores_sidecars_and_missing_files() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let sidecar = dir.path().join("C0001M01.XML");
+        std::fs::write(
+            &sidecar,
+            "<CreationDate value=\"2026-10-22T14:03:55+09:00\"/>",
+        )
+        .unwrap();
+        // 사이드카 XML은 저장 규칙에서는 날짜를 주지만 복사 기록 키로는 쓰지 않는다.
+        assert_eq!(
+            read_media_metadata(&sidecar, VideoTimestampMode::Local).captured_at,
+            Some(naive(2026, 10, 22, 14, 3, 55))
+        );
+        assert_eq!(read_embedded_captured_at(&sidecar), None);
+
+        let missing = dir.path().join("missing.JPG");
+        assert_eq!(read_embedded_captured_at(&missing), None);
+        assert_eq!(
+            read_media_metadata(&missing, VideoTimestampMode::Local),
+            MediaMetadata::default()
+        );
+        let corrupt = dir.path().join("corrupt.MP4");
+        std::fs::write(&corrupt, b"not an mp4").unwrap();
+        assert_eq!(read_embedded_captured_at(&corrupt), None);
+    }
 }

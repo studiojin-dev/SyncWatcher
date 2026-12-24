@@ -124,9 +124,10 @@ function ExtraSourceRow({ draft, index, form, savingTask, t }: ExtraSourceRowPro
             }}
             disabled={savingTask}
             className="px-3 py-2 border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] flex items-center"
-            title="Browse..."
+            title={t('common.browse', { defaultValue: 'Browse' })}
+            aria-label={`${t('common.browse', { defaultValue: 'Browse' })}: ${label}`}
           >
-            <IconFolder size={18} />
+            <IconFolder size={18} aria-hidden="true" />
           </button>
         </div>
       ) : (
@@ -165,9 +166,10 @@ function ExtraSourceRow({ draft, index, form, savingTask, t }: ExtraSourceRowPro
               }}
               className="px-3 py-2 border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] flex items-center"
               title={t('syncTasks.subPath', { defaultValue: '하위 경로' })}
+              aria-label={`${t('common.browse', { defaultValue: 'Browse' })}: ${label} ${t('syncTasks.subPath', { defaultValue: '하위 경로' })}`}
               disabled={savingTask || !selectedOption?.mounted}
             >
-              <IconFolder size={18} />
+              <IconFolder size={18} aria-hidden="true" />
             </button>
           </div>
         </>
@@ -243,6 +245,7 @@ function SyncTaskFormModal({
               disabled={savingTask}
               className="neo-input"
               placeholder="MY_BACKUP_TASK"
+              aria-label={t('syncTasks.taskName')}
             />
           </div>
           <details key={`source-${editingTask?.id ?? 'new'}`} open={editingTask ? undefined : true} className={SECTION_DIVIDER_CLASS}>
@@ -315,6 +318,7 @@ function SyncTaskFormModal({
                   disabled={savingTask}
                   className="neo-input font-mono text-sm min-w-0 flex-1"
                   placeholder="/path/to/source"
+                  aria-label={t('syncTasks.source')}
                 />
                 <button
                   type="button"
@@ -323,9 +327,10 @@ function SyncTaskFormModal({
                   }}
                   disabled={savingTask}
                   className="px-3 py-2 border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] flex items-center"
-                  title="Browse..."
+                  title={t('common.browse', { defaultValue: 'Browse' })}
+                  aria-label={`${t('common.browse', { defaultValue: 'Browse' })}: ${t('syncTasks.source')}`}
                 >
-                  <IconFolder size={18} />
+                  <IconFolder size={18} aria-hidden="true" />
                 </button>
               </div>
             ) : null}
@@ -350,6 +355,9 @@ function SyncTaskFormModal({
                   placeholder={t('syncTasks.smbUsernamePlaceholder', {
                     defaultValue: 'SMB username',
                   })}
+                  aria-label={t('syncTasks.smbUsernamePlaceholder', {
+                    defaultValue: 'SMB username',
+                  })}
                 />
                 <input
                   type="password"
@@ -362,6 +370,9 @@ function SyncTaskFormModal({
                   placeholder={t('syncTasks.smbPasswordPlaceholder', {
                     defaultValue: 'Password (optional, stored in Keychain)',
                   })}
+                  aria-label={t('syncTasks.smbPasswordPlaceholder', {
+                    defaultValue: 'Password (optional, stored in Keychain)',
+                  })}
                 />
               </div>
             ) : null}
@@ -369,9 +380,10 @@ function SyncTaskFormModal({
             {form.sourceType === 'uuid' ? (
               <div className="space-y-2">
                 <Select
+                  aria-label={t('syncTasks.selectVolume', { defaultValue: '볼륨 선택' })}
                   placeholder={
                     form.loadingVolumes
-                      ? '로딩 중...'
+                      ? t('common.loading', { defaultValue: '로딩 중...' })
                       : t('syncTasks.selectVolume', {
                           defaultValue: '볼륨 선택',
                         })
@@ -438,6 +450,7 @@ function SyncTaskFormModal({
                         defaultValue:
                           'Leave empty to sync the whole volume root (e.g. /DCIM)',
                       })}
+                      aria-label={t('syncTasks.subPath', { defaultValue: '하위 경로' })}
                     />
                     <button
                       type="button"
@@ -445,12 +458,13 @@ function SyncTaskFormModal({
                         void form.browseSourceSubPath();
                       }}
                       className="px-3 py-2 border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] flex items-center"
+                      aria-label={`${t('common.browse', { defaultValue: 'Browse' })}: ${t('syncTasks.subPath', { defaultValue: '하위 경로' })}`}
                       title={t('syncTasks.subPath', {
                         defaultValue: '하위 경로',
                       })}
                       disabled={savingTask || !form.selectedUuidOption?.mounted}
                     >
-                      <IconFolder size={18} />
+                      <IconFolder size={18} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -504,6 +518,7 @@ function SyncTaskFormModal({
                 disabled={savingTask}
                 className="neo-input font-mono text-sm min-w-0 flex-1"
                 placeholder="/path/to/target"
+                aria-label={t('syncTasks.target')}
               />
               <button
                 type="button"
@@ -512,9 +527,10 @@ function SyncTaskFormModal({
                 }}
                 disabled={savingTask}
                 className="px-3 py-2 border-3 border-[var(--border-main)] hover:bg-[var(--bg-tertiary)] flex items-center"
-                title="Browse..."
+                title={t('common.browse', { defaultValue: 'Browse' })}
+                aria-label={`${t('common.browse', { defaultValue: 'Browse' })}: ${t('syncTasks.target')}`}
               >
-                <IconFolder size={18} />
+                <IconFolder size={18} aria-hidden="true" />
               </button>
             </div>
             {targetNetworkMount?.enabled ? (
@@ -537,6 +553,9 @@ function SyncTaskFormModal({
                   placeholder={t('syncTasks.smbUsernamePlaceholder', {
                     defaultValue: 'SMB username',
                   })}
+                  aria-label={t('syncTasks.smbUsernamePlaceholder', {
+                    defaultValue: 'SMB username',
+                  })}
                 />
                 <input
                   type="password"
@@ -547,6 +566,9 @@ function SyncTaskFormModal({
                   disabled={savingTask}
                   className="neo-input font-mono text-sm"
                   placeholder={t('syncTasks.smbPasswordPlaceholder', {
+                    defaultValue: 'Password (optional, stored in Keychain)',
+                  })}
+                  aria-label={t('syncTasks.smbPasswordPlaceholder', {
                     defaultValue: 'Password (optional, stored in Keychain)',
                   })}
                 />
@@ -605,7 +627,7 @@ function SyncTaskFormModal({
 
             <div className="border-t-2 border-dashed border-[var(--border-main)] pt-3 mt-2">
               <div className="text-xs font-mono text-[var(--text-secondary)] mb-2 uppercase">
-                Watch Mode Options
+                {t('syncTasks.watchModeOptions', { defaultValue: 'Watch Mode Options' })}
               </div>
             </div>
 
@@ -660,9 +682,10 @@ function SyncTaskFormModal({
           </div>
           <div className={SECTION_DIVIDER_CLASS}>
             <label className="block text-sm font-bold mb-1 uppercase font-mono">
-              Exclusion Sets
+              {t('exclusionSets.title', { defaultValue: 'Exclusion Sets' })}
             </label>
             <MultiSelect
+              aria-label={t('exclusionSets.title', { defaultValue: 'Exclusion Sets' })}
               data={sets.map((set) => ({ value: set.id, label: set.name }))}
               value={form.selectedSets}
               onChange={form.setSelectedSets}

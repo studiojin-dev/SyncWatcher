@@ -111,8 +111,12 @@ describe('SyncTaskSourceRecommendationBridge', () => {
       handler({});
     });
 
+    // 창이 열리면서 보내는 request_dialog_attention 호출은 세지 않는다.
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledTimes(2);
+      const fetches = invokeMock.mock.calls.filter(
+        ([command]) => command === 'find_sync_task_source_recommendations',
+      );
+      expect(fetches).toHaveLength(2);
     });
   });
 

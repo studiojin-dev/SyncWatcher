@@ -37,16 +37,18 @@ function VolumeCard({ volume }: VolumeCardProps) {
         ? t('dashboard.networkCapacityUnavailable', 'N/A - 네트워크 연결')
         : t('dashboard.capacityUnavailable', 'N/A');
 
+    const usageLabel = t('dashboard.usageLabel', { name: volume.name || volume.mount_point, defaultValue: '{{name}} storage used' });
+
     return (
         <div className="neo-box p-5 hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[6px_6px_0_0_var(--shadow-color)] transition-all">
             <div className="flex items-center gap-4 mb-4 pb-4 border-b-2 border-dashed border-[var(--border-main)]">
                 {volume.is_removable ? (
                     <div className="p-2 bg-[var(--color-bg-tertiary)] border-2 border-[var(--border-main)]">
-                        <IconUsb size={24} stroke={2} className="text-[var(--text-primary)]" />
+                        <IconUsb size={24} stroke={2} className="text-[var(--text-primary)]" aria-hidden="true" />
                     </div>
                 ) : (
                     <div className="p-2 bg-[var(--bg-secondary)] border-2 border-[var(--border-main)]">
-                        <IconDeviceDesktop size={24} stroke={2} className="text-[var(--text-primary)]" />
+                        <IconDeviceDesktop size={24} stroke={2} className="text-[var(--text-primary)]" aria-hidden="true" />
                     </div>
                 )}
                 <div>
@@ -60,7 +62,16 @@ function VolumeCard({ volume }: VolumeCardProps) {
             </div>
 
             {/* Progress Bar (Neo) */}
-            <div className={`relative h-6 w-full bg-[var(--bg-secondary)] border-2 border-[var(--border-main)] mb-3 ${hasCapacity ? '' : 'opacity-40'}`}>
+            <div
+                // meter 는 aria-valuenow 가 필수라, 용량을 모를 때는 설명만 있는 이미지로 노출한다.
+                role={hasCapacity ? 'meter' : 'img'}
+                aria-label={hasCapacity ? usageLabel : `${usageLabel}: ${unavailableLabel}`}
+                aria-valuemin={hasCapacity ? 0 : undefined}
+                aria-valuemax={hasCapacity ? 100 : undefined}
+                aria-valuenow={hasCapacity ? usagePercent : undefined}
+                aria-valuetext={hasCapacity ? `${usagePercent}%` : undefined}
+                className={`relative h-6 w-full bg-[var(--bg-secondary)] border-2 border-[var(--border-main)] mb-3 ${hasCapacity ? '' : 'opacity-40'}`}
+            >
                 <div
                     className="h-full bg-[var(--accent-main)] border-r-2 border-[var(--border-main)] relative overflow-hidden"
                     style={{ width: `${usagePercent}%` }}
