@@ -126,6 +126,81 @@ describe('DialogSurface', () => {
     await waitFor(() => expect(lower.contains(document.activeElement)).toBe(true));
   });
 
+  it('leaves focus in the visually topmost dialog when a dialog opens underneath it', async () => {
+    // First-run introduction (higher z-index) is open when a lower dialog opens by itself.
+    function Overlapped() {
+      const [lowerOpen, setLowerOpen] = useState(false);
+      const [upperOpen, setUpperOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setLowerOpen(true)}>
+            load
+          </button>
+          {lowerOpen ? (
+            <div style={{ position: 'fixed', zIndex: 50 }}>
+              <DialogSurface labelledBy="under-title">
+                <h2 id="under-title">Under</h2>
+                <button type="button">Hidden action</button>
+              </DialogSurface>
+            </div>
+          ) : null}
+          {upperOpen ? (
+            <div style={{ position: 'fixed', zIndex: 120 }}>
+              <DialogSurface labelledBy="over-title" onEscape={() => setUpperOpen(false)}>
+                <h2 id="over-title">Over</h2>
+                <button type="button">Got it</button>
+              </DialogSurface>
+            </div>
+          ) : null}
+        </>
+      );
+    }
+    render(<Overlapped />);
+    const over = screen.getByRole('dialog', { name: 'Over' });
+    await waitFor(() => expect(over.contains(document.activeElement)).toBe(true));
+
+    // The lower dialog mounts later and earlier in the document than the visible one.
+    fireEvent.click(screen.getByRole('button', { name: 'load' }));
+    const under = screen.getByRole('dialog', { name: 'Under' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(over.contains(document.activeElement)).toBe(true);
+
+    // Focus that reaches the covered dialog is sent back to the visible one.
+    screen.getByRole('button', { name: 'Hidden action' }).focus();
+    await waitFor(() => expect(over.contains(document.activeElement)).toBe(true));
+
+    // Once the visible dialog closes, the remaining one takes focus.
+    fireEvent.keyDown(over, { key: 'Escape' });
+    await waitFor(() => expect(under.contains(document.activeElement)).toBe(true));
+  });
+
+  it('treats the later dialog as topmost when stacking order is equal', async () => {
+    function SameLayer() {
+      const [secondOpen, setSecondOpen] = useState(false);
+      return (
+        <>
+          <DialogSurface labelledBy="first-title">
+            <h2 id="first-title">First</h2>
+            <button type="button" onClick={() => setSecondOpen(true)}>
+              next
+            </button>
+          </DialogSurface>
+          {secondOpen ? (
+            <DialogSurface labelledBy="second-title">
+              <h2 id="second-title">Second</h2>
+              <button type="button">Done</button>
+            </DialogSurface>
+          ) : null}
+        </>
+      );
+    }
+    render(<SameLayer />);
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+
+    const second = screen.getByRole('dialog', { name: 'Second' });
+    await waitFor(() => expect(second.contains(document.activeElement)).toBe(true));
+  });
+
   it('gives a text field its focus and text back when a dialog opened over it closes', async () => {
     // A dialog that opens by itself (update notice, unmount prompt) while the user is typing.
     function AutoOpened() {
