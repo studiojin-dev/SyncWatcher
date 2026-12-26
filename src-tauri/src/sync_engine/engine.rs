@@ -1,5 +1,6 @@
 use crate::copy_history::{self, CopyHistoryLedger};
 use crate::save_rules::{CollisionResolver, SaveRuleMapper, SaveRuleTemplateRecord};
+use crate::sync_engine::file_copy;
 use crate::sync_engine::types::{
     ConflictFileSnapshot, CopyHistoryCandidate, DeleteOrphanFailure, DeleteOrphanResult,
     DryRunPhase, DryRunProgress, DryRunResult, DryRunSummary, FileDiff, FileDiffKind, FileMetadata,
@@ -12,12 +13,10 @@ use globset::{Glob, GlobSetBuilder};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::hash::Hasher;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::SystemTime;
 use tokio::fs;
-use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 use walkdir::WalkDir; // Import Context trait
 
@@ -135,7 +134,10 @@ fn is_hard_ignored_root_metadata_dir(relative_path: &Path, is_dir: bool) -> bool
     }
 }
 
-async fn reject_symlink_destination_under_root(root: &Path, target: &Path) -> Result<()> {
+pub(super) async fn reject_symlink_destination_under_root(
+    root: &Path,
+    target: &Path,
+) -> Result<()> {
     let relative = target.strip_prefix(root).with_context(|| {
         format!(
             "Target path '{}' is not under sync target root '{}'",
@@ -474,23 +476,7 @@ impl SyncEngine {
     }
 
     async fn calculate_checksum(&self, path: &Path) -> Result<String> {
-        use twox_hash::XxHash64;
-
-        let mut file = fs::File::open(path)
-            .await
-            .with_context(|| format!("Failed to open file for checksum: {:?}", path))?;
-        let mut hasher = XxHash64::with_seed(0);
-        let mut buffer = [0u8; 8192];
-
-        loop {
-            let n = file.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            hasher.write(&buffer[..n]);
-        }
-
-        Ok(format!("{:x}", hasher.finish()))
+        file_copy::checksum_file(path).await
     }
 
     async fn read_directory<P>(
@@ -620,6 +606,14 @@ impl SyncEngine {
 
                 // Root directory itself is yielded, skip it
                 if path == dir_buf {
+                    continue;
+                }
+
+                // 소스가 다른 작업의 타깃이면 중단된 복사의 임시 파일이 있을 수 있다. 타깃
+                // 스캔에서는 거르지 않아야 정리 목록에 보인다 (ADR-0044).
+                if phase == DryRunPhase::ScanningSource
+                    && file_copy::is_partial_copy_name(entry.file_name())
+                {
                     continue;
                 }
 
@@ -2028,61 +2022,22 @@ impl SyncEngine {
         source: &Path,
         target: &Path,
         options: &SyncOptions,
-        mut on_progress: impl FnMut(u64),
+        on_progress: impl FnMut(u64),
     ) -> Result<()> {
-        use tokio::io::AsyncWriteExt; // Import for write_all
-
-        reject_symlink_destination_under_root(&self.target, target).await?;
-
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).await?;
-        }
-
-        reject_symlink_destination_under_root(&self.target, target).await?;
-
-        let mut source_file = fs::File::open(source).await?;
-        let mut target_options = fs::OpenOptions::new();
-        target_options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        target_options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
-        let mut target_file = target_options.open(target).await?;
-        let mut buffer = [0u8; 64 * 1024]; // 64KB chunks
-
-        loop {
-            let n = source_file.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            target_file.write_all(&buffer[..n]).await?;
-            on_progress(n as u64);
-        }
-        // 마지막 쓰기가 끝난 뒤에 반환한다. 이후의 수정 시각 설정·검증·복사 기록이
-        // 완성된 파일을 보게 한다.
-        target_file.flush().await?;
-        drop(target_file);
-
-        if options.preserve_permissions {
-            let meta = fs::metadata(source).await?;
-            let perms = meta.permissions();
-            fs::set_permissions(target, perms).await?;
-        }
-
-        if options.preserve_times {
-            let meta = fs::metadata(source).await?;
-            let modified = meta.modified()?;
-            filetime::set_file_mtime(target, filetime::FileTime::from_system_time(modified))?;
-        }
-
-        if options.verify_after_copy {
-            let source_hash = self.calculate_checksum(source).await?;
-            let target_hash = self.calculate_checksum(target).await?;
-
-            if source_hash != target_hash {
-                let _ = fs::remove_file(target).await;
-                anyhow::bail!("Verification failed: Checksum mismatch for {target:?}");
-            }
-        }
-
+        let copied = file_copy::copy_file_into_place(
+            &self.target,
+            source,
+            target,
+            file_copy::CopyIntoPlaceOptions {
+                preserve_permissions: options.preserve_permissions,
+                preserve_times: options.preserve_times,
+                verify: options.verify_after_copy,
+            },
+            on_progress,
+        )
+        .await?;
+        copied.permissions?;
+        copied.times?;
         Ok(())
     }
 }
@@ -4514,11 +4469,11 @@ mod tests {
 
         assert_eq!(fs::read(target.path().join("a.txt")).await?, b"first");
         assert!(!target.path().join("c.txt").exists());
-        let partial_len = fs::metadata(target.path().join("b.bin")).await?.len();
         assert!(
-            partial_len < BIG as u64,
-            "interrupted file should be truncated, got {partial_len}"
+            !target.path().join("b.bin").exists(),
+            "a partial copy must never appear under the final name"
         );
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
 
         let copied = StdMutex::new(Vec::new());
         engine
@@ -4531,7 +4486,169 @@ mod tests {
         let copied = copied.into_inner().unwrap();
         assert!(copied.contains(&PathBuf::from("c.txt")));
         assert!(!copied.contains(&PathBuf::from("a.txt")));
+        assert!(copied.contains(&PathBuf::from("b.bin")));
+        assert_eq!(fs::read(target.path().join("b.bin")).await?.len(), BIG);
         assert_eq!(fs::read(target.path().join("c.txt")).await?, b"third");
+        Ok(())
+    }
+
+    fn partial_copies_in(root: &Path) -> Vec<PathBuf> {
+        WalkDir::new(root)
+            .into_iter()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".syncwatcher-partial-")
+            })
+            .map(|entry| entry.into_path())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn interrupted_overwrite_keeps_the_previous_target_intact() -> Result<()> {
+        const BIG: usize = 4 * 1024 * 1024;
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let new_bytes = vec![0x5Au8; BIG];
+        write_pinned(source.path(), "clip.bin", &new_bytes, AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "clip.bin", b"good backup", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_modified, 1);
+
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        let outcome = tokio::select! {
+            biased;
+            _ = token.cancelled() => None,
+            result = engine.sync_files_from_dry_run(
+                &plan,
+                &options,
+                |progress| {
+                    if progress.bytes_copied_current_file >= 1024 * 1024 {
+                        cancel.cancel();
+                    }
+                },
+                |_| {},
+            ) => Some(result),
+        };
+        assert!(outcome.is_none(), "copy must be interrupted mid-file");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let target_file = target.path().join("clip.bin");
+        assert_eq!(fs::read(&target_file).await?, b"good backup");
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME);
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
+
+        run_sync(&engine, &options).await?;
+        assert!(fs::read(&target_file).await? == new_bytes);
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME + 100);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn failed_verification_keeps_the_previous_target_intact() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.bin", &[1u8; 1000], AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "a.bin", b"good backup", AUDIT_OLD_MTIME).await?;
+        let source_file = source.path().join("a.bin");
+        let target_file = target.path().join("a.bin");
+        let options = SyncOptions {
+            verify_after_copy: true,
+            ..SyncOptions::default()
+        };
+
+        // 첫 조각을 읽은 뒤 소스 내용을 바꿔, 검증 때 읽는 소스가 복사한 내용과 다르게 한다.
+        let error = engine_for(&source, &target)
+            .copy_file_chunked(&source_file, &target_file, &options, |_| {
+                std::fs::write(&source_file, [2u8; 1000]).unwrap();
+            })
+            .await
+            .expect_err("changed source must fail verification");
+        assert!(error.to_string().contains("Verification failed"));
+        assert_eq!(fs::read(&target_file).await?, b"good backup");
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
+        Ok(())
+    }
+
+    /// 강제 종료나 분리로 남은 임시 파일은 다음 작업의 소스로 번지지 않고, 정리 목록에는 보인다.
+    #[tokio::test]
+    async fn leftover_partial_copy_is_not_copied_but_is_listed_as_orphan() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let leftover = "album/.syncwatcher-partial-Ab12Cd";
+        write_pinned(source.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), leftover, b"half", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), leftover, b"half", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+
+        let plan = engine.compare_dirs(&SyncOptions::default()).await?;
+        let planned: Vec<_> = plan.diffs.iter().map(|diff| diff.path.clone()).collect();
+        assert_eq!(planned, vec![PathBuf::from("album/a.jpg")]);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        let orphans: Vec<_> = orphans.into_iter().map(|orphan| orphan.path).collect();
+        assert_eq!(orphans, vec![PathBuf::from(leftover)]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn overwrite_keeps_finder_metadata_of_the_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.jpg", b"new", AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "a.jpg", b"old", AUDIT_OLD_MTIME).await?;
+        let target_file = target.path().join("a.jpg");
+        let name = "dev.studiojin.test-tag";
+        let status = std::process::Command::new("/usr/bin/xattr")
+            .args(["-w", name, "blue"])
+            .arg(&target_file)
+            .status()?;
+        assert!(status.success());
+
+        let result = run_sync(&engine_for(&source, &target), &SyncOptions::default()).await?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(fs::read(&target_file).await?, b"new");
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME + 100);
+        let output = std::process::Command::new("/usr/bin/xattr")
+            .args(["-p", name])
+            .arg(&target_file)
+            .output()?;
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "blue");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn copy_without_preserving_permissions_keeps_ordinary_modes() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "old.txt", b"new", AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(source.path(), "new.txt", b"new", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "old.txt", b"old", AUDIT_OLD_MTIME).await?;
+        let mode = |name: &str| -> Result<u32> {
+            Ok(std::fs::metadata(target.path().join(name))?
+                .permissions()
+                .mode()
+                & 0o777)
+        };
+        std::fs::set_permissions(
+            target.path().join("old.txt"),
+            std::fs::Permissions::from_mode(0o640),
+        )?;
+        let plain = target.path().join("plain.txt");
+        std::fs::write(&plain, b"x")?;
+        let options = SyncOptions {
+            preserve_permissions: false,
+            ..SyncOptions::default()
+        };
+
+        run_sync(&engine_for(&source, &target), &options).await?;
+        assert_eq!(mode("old.txt")?, 0o640);
+        assert_eq!(mode("new.txt")?, mode("plain.txt")?);
         Ok(())
     }
 
@@ -4560,9 +4677,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: an interrupted copy leaves a truncated target with a fresh mtime; the next run \
-                reports it as a target-newer conflict instead of re-copying it (copy_file_chunked \
-                writes in place, no temp file + rename)"]
     async fn interrupted_copy_is_recopied_on_next_run() -> Result<()> {
         const BIG: usize = 4 * 1024 * 1024;
         let source = TempDir::new()?;
@@ -4830,8 +4944,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: preserve_permissions copies a read-only (0o444) mode to the target, so the \
-                next update of that file fails with 'Permission denied' when opening the target"]
     async fn read_only_source_file_can_be_updated_on_later_sync() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;

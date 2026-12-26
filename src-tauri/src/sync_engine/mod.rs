@@ -1,4 +1,5 @@
 pub mod engine;
+pub(crate) mod file_copy;
 pub mod types;
 
 pub use engine::{ExtraSourcePath, SyncEngine};
