@@ -1,8 +1,12 @@
+import AppKit
 import Foundation
 import NetFS
 import Security
 import StoreKit
 import Darwin
+#if canImport(DeclaredAgeRange)
+import DeclaredAgeRange
+#endif
 
 private struct SupporterStatusPayload: Encodable {
   let active: Bool
@@ -62,6 +66,17 @@ private struct KeychainSecretPayload: Decodable {
 private struct KeychainSecretResultPayload: Encodable {
   let secret: String?
   let error: String?
+}
+
+private struct AgeSignalFactsPayload: Encodable {
+  let supported: Bool
+  let systemRequires: Bool
+  let storefront: String?
+  let timeZone: String
+}
+
+private struct AgeRangeRequestPayload: Encodable {
+  let status: String
 }
 
 private func bridgeString(_ value: String) -> UnsafeMutablePointer<CChar>? {
@@ -277,6 +292,82 @@ private func restoreSupporter(productId: String) async -> PurchasePayload {
       productId: productId,
       error: error.localizedDescription
     )
+  }
+}
+
+private func ageSignalFacts() async -> AgeSignalFactsPayload {
+  #if canImport(DeclaredAgeRange)
+  if #available(macOS 26.0, *) {
+    return AgeSignalFactsPayload(
+      supported: true,
+      systemRequires: await systemRequiresAgeRange(),
+      storefront: await Storefront.current?.countryCode,
+      timeZone: TimeZone.current.identifier
+    )
+  }
+  #endif
+  return AgeSignalFactsPayload(
+    supported: false,
+    systemRequires: false,
+    storefront: nil,
+    timeZone: TimeZone.current.identifier
+  )
+}
+
+#if canImport(DeclaredAgeRange)
+@available(macOS 26.0, *)
+private func systemRequiresAgeRange() async -> Bool {
+  // requiredRegulatoryFeatures needs the 26.4 SDK, isEligibleForAgeFeatures the 26.2 SDK.
+  #if compiler(>=6.3)
+  if #available(macOS 26.4, *),
+     let features = try? await AgeRangeService.shared.requiredRegulatoryFeatures,
+     features.contains(.declaredAgeRangeRequired) {
+    return true
+  }
+  if #available(macOS 26.2, *) {
+    return (try? await AgeRangeService.shared.isEligibleForAgeFeatures) ?? false
+  }
+  #endif
+  return false
+}
+#endif
+
+/// The age range itself is discarded here and never crosses the bridge.
+@MainActor
+private func requestAgeRange() async -> AgeRangeRequestPayload {
+  #if canImport(DeclaredAgeRange)
+  if #available(macOS 26.0, *) {
+    guard NSApplication.shared.isActive,
+          let window = NSApplication.shared.keyWindow,
+          window.isVisible,
+          window.attachedSheet == nil else {
+      return AgeRangeRequestPayload(status: "notReady")
+    }
+    do {
+      _ = try await AgeRangeService.shared.requestAgeRange(ageGates: 18, in: window)
+      return AgeRangeRequestPayload(status: "answered")
+    } catch {
+      // Declining the system onboarding is an answer too. The case is matched by name because
+      // it was added after the 26.0 SDK and the release runner may build with an older one.
+      let declined = String(describing: error) == "declinedOnboarding"
+      return AgeRangeRequestPayload(status: declined ? "answered" : "failed")
+    }
+  }
+  #endif
+  return AgeRangeRequestPayload(status: "failed")
+}
+
+@_cdecl("syncwatcher_age_signal_facts")
+public func syncwatcher_age_signal_facts() -> UnsafeMutablePointer<CChar>? {
+  blockingBridgeCall {
+    await ageSignalFacts()
+  }
+}
+
+@_cdecl("syncwatcher_request_age_range")
+public func syncwatcher_request_age_range() -> UnsafeMutablePointer<CChar>? {
+  blockingBridgeCall {
+    await requestAgeRange()
   }
 }
 

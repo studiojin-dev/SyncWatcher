@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-10-12
+Last updated: 2026-12-26
 
 This Privacy Policy explains how StudioJin ("we", "us", or "our") handles information related to SyncWatcher ("SyncWatcher", "the App", or "the Service").
 
@@ -71,6 +71,10 @@ If you contact us for support, bug reports, or other questions, we may process t
 - your email address or GitHub username;
 - the contents of your message; and
 - screenshots, logs, or diagnostic details you voluntarily send us.
+
+### 2.5 Age range
+
+Where the law appears to require it, the Mac App Store build may ask for your age range once through Apple's Declared Age Range feature. The App decides on your device whether to ask, using your App Store country and your Mac's time zone. It never receives your date of birth. The age range is not used, stored, or sent to us; only the fact that the request was made is kept on your device.
 
 ## 3. Information We Do Not Intentionally Collect
 

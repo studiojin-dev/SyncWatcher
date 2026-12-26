@@ -1,3 +1,4 @@
+pub mod age_signal;
 pub mod app_update;
 pub mod apple_bridge;
 pub mod camera_identity;
@@ -7094,6 +7095,13 @@ async fn get_distribution_info(app: tauri::AppHandle) -> Result<DistributionInfo
 }
 
 #[tauri::command]
+async fn request_age_signal(
+    app: tauri::AppHandle,
+) -> Result<age_signal::AgeSignalOutcome, String> {
+    age_signal::request_for_app(app).await
+}
+
+#[tauri::command]
 async fn get_supporter_status(app: tauri::AppHandle) -> Result<supporter::SupporterStatus, String> {
     supporter::get_supporter_status_for_app(app).await
 }
@@ -11209,6 +11217,7 @@ pub fn run() {
             security_scoped_access_manager: Arc::new(SecurityScopedAccessManager::default()),
         })
         .manage(AppExitControl::default())
+        .manage(age_signal::AgeSignalSession::default())
         .invoke_handler(tauri::generate_handler![
             greet,
             get_app_version,
@@ -11216,6 +11225,7 @@ pub fn run() {
             get_mcp_stdio_config_example,
             regenerate_mcp_auth_token,
             get_distribution_info,
+            request_age_signal,
             get_supporter_status,
             refresh_supporter_status,
             get_owner_license_debug_snapshot,

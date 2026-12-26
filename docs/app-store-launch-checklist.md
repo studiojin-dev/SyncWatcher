@@ -8,6 +8,15 @@
 - Confirm the App Store build hides Lemon Squeezy checkout, supporter-key entry, and Buy Me a Coffee links.
 - Confirm the GitHub DMG build keeps Lemon Squeezy checkout, supporter-key activation, and GitHub update flow.
 
+## Age Range Request
+
+See `docs/adr/ADR-20261226-0043-AGE-age-range-request-in-app-store-channel.md`.
+
+- Enable Declared Age Range on the App ID `dev.studiojin.syncwatcher.appstore`, then regenerate and download the provisioning profile before building.
+- Build with the macOS 26.4 SDK or later so the system eligibility checks are included.
+- Confirm `otool -l` lists `DeclaredAgeRange.framework` under `LC_LOAD_WEAK_DYLIB` in both architecture slices, and launch the app on macOS 15 or earlier.
+- Confirm the GitHub DMG build does not carry the `com.apple.developer.declared-age-range` entitlement.
+
 ## Release Path
 
 - Treat the Mac App Store path as local/manual release work; do not submit or upload it from GitHub Actions.

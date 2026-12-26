@@ -22,6 +22,7 @@ import FirstRunIntroModal from './components/ui/FirstRunIntroModal';
 import InlineDialogModal, {
   type InlineDialogAction,
 } from './components/ui/InlineDialogModal';
+import AgeSignalBridge from './components/runtime/AgeSignalBridge';
 import BackendRuntimeBridge, { type InitialRuntimeSyncState } from './components/runtime/BackendRuntimeBridge';
 import SyncTaskSourceRecommendationBridge from './components/runtime/SyncTaskSourceRecommendationBridge';
 import ConflictReviewWindow from './components/features/ConflictReviewWindow';
@@ -123,6 +124,7 @@ function AppContent() {
   const { loaded: setsLoaded } = useExclusionSetsContext();
   const [initialRuntimeSync, setInitialRuntimeSync] = useState<InitialRuntimeSyncState>('idle');
   const [showFirstRunIntro, setShowFirstRunIntro] = useState(false);
+  const [firstRunIntroChecked, setFirstRunIntroChecked] = useState(false);
   const [ownerLicenseDebugSnapshot, setOwnerLicenseDebugSnapshot] = useState<OwnerLicenseDebugSnapshot | null>(null);
   const [isEnablingLaunchAtLogin, setIsEnablingLaunchAtLogin] = useState(false);
   const [requestedTaskEditId, setRequestedTaskEditId] = useState<string | null>(null);
@@ -667,6 +669,7 @@ function AppContent() {
     } catch (err) {
       console.error('Failed to read first-run intro state:', err);
     }
+    setFirstRunIntroChecked(true);
   }, [settingsLoaded]);
 
   useEffect(() => {
@@ -959,6 +962,16 @@ function AppContent() {
         onUuidSourceResolutionError={(taskId) => {
           requestSourceRecommendationReview(taskId);
         }}
+      />
+      <AgeSignalBridge
+        enabled={
+          startupComplete
+          && distributionLoaded
+          && distribution.channel === 'app_store'
+          && firstRunIntroChecked
+          && !showFirstRunIntro
+          && inlineDialog === null
+        }
       />
       <SyncTaskSourceRecommendationBridge
         reviewRequestTaskId={sourceReviewRequest?.taskId ?? null}
