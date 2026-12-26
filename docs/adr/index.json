@@ -1,5 +1,21 @@
 [
   {
+    "id": "ADR-20261226-0044-ATC",
+    "title": "Write copies to a temporary file, then replace the target",
+    "tags": [
+      "sync-engine",
+      "conflict-review",
+      "copy",
+      "cancellation",
+      "safety",
+      "macos"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-26",
+    "tldr": "Every copy into a target is written to a temporary file in the same folder and renamed to its final name only when it is complete, so a cancelled or failed copy leaves the previous target file untouched and no partial file under the final name.",
+    "path": "docs/adr/ADR-20261226-0044-ATC-write-copies-to-a-temporary-file-then-replace.md"
+  },
+  {
     "id": "ADR-20261223-0042-OLK",
     "title": "Orphan cleanup deletes the link, not what it points to",
     "tags": [

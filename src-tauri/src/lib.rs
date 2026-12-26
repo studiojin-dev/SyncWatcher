@@ -43,6 +43,7 @@ use tokio::sync::{Mutex, Notify, RwLock};
 use tokio_util::sync::CancellationToken;
 
 use sync_engine::{
+    file_copy::{copy_file_into_place, CopyIntoPlaceOptions},
     types::{
         DeleteOrphanResult, DryRunPhase, DryRunProgress, DryRunSummary, FileDiff, OrphanFile,
         SyncFileEntry, SyncProgressPhase, SyncResult, TargetNewerConflictCandidate,
@@ -2516,43 +2517,22 @@ async fn copy_file_preserve_under_root(
     target_root: &Path,
     target: &Path,
 ) -> Result<(), String> {
-    reject_symlink_destination_under_root(target_root, target).await?;
-
-    if let Some(parent) = target.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|e| format!("Failed to create parent directory: {e}"))?;
-    }
-
-    reject_symlink_destination_under_root(target_root, target).await?;
-
-    let mut source_file = tokio::fs::File::open(source)
-        .await
-        .map_err(|e| format!("Failed to open source file: {e}"))?;
-    let mut target_options = tokio::fs::OpenOptions::new();
-    target_options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    target_options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
-    let mut target_file = target_options
-        .open(target)
-        .await
-        .map_err(|e| format!("Failed to open target file: {e}"))?;
-    tokio::io::copy(&mut source_file, &mut target_file)
-        .await
-        .map_err(|e| format!("Failed to copy file: {e}"))?;
-
-    let meta = tokio::fs::metadata(source)
-        .await
-        .map_err(|e| format!("Failed to read source metadata: {e}"))?;
-    tokio::fs::set_permissions(target, meta.permissions())
-        .await
-        .map_err(|e| format!("Failed to preserve permissions: {e}"))?;
-
-    if let Ok(modified) = meta.modified() {
-        let _ = filetime::set_file_mtime(target, filetime::FileTime::from_system_time(modified));
-    }
-
-    Ok(())
+    let copied = copy_file_into_place(
+        target_root,
+        source,
+        target,
+        CopyIntoPlaceOptions {
+            preserve_permissions: true,
+            preserve_times: true,
+            verify: false,
+        },
+        |_| {},
+    )
+    .await
+    .map_err(|e| format!("Failed to copy file: {e:#}"))?;
+    copied
+        .permissions
+        .map_err(|e| format!("Failed to preserve permissions: {e}"))
 }
 
 fn preview_kind_for_path(path: &str) -> &'static str {
