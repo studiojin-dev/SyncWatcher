@@ -844,6 +844,26 @@ describe('App close lifecycle', () => {
     });
   });
 
+  it('requests the age signal only after the legacy import prompt closes', async () => {
+    runtimeState.initialRuntimeSynced = true;
+    distributionState.info = {
+      ...distributionState.info,
+      channel: 'app_store',
+      purchaseProvider: 'app_store',
+      canSelfUpdate: false,
+      legacyImportAvailable: true,
+    };
+    render(<App />);
+
+    const cancel = await screen.findByText('common.cancel');
+    expect(invokeMock).not.toHaveBeenCalledWith('request_age_signal');
+
+    fireEvent.click(cancel);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('request_age_signal');
+    });
+  });
+
   it('never requests the age signal on GitHub builds', async () => {
     runtimeState.initialRuntimeSynced = true;
     render(<App />);

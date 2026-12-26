@@ -124,7 +124,8 @@ function AppContent() {
   const { loaded: setsLoaded } = useExclusionSetsContext();
   const [initialRuntimeSync, setInitialRuntimeSync] = useState<InitialRuntimeSyncState>('idle');
   const [showFirstRunIntro, setShowFirstRunIntro] = useState(false);
-  const [firstRunIntroChecked, setFirstRunIntroChecked] = useState(false);
+  const [startupPromptsScheduled, setStartupPromptsScheduled] = useState(false);
+  const [legacyImportPromptActive, setLegacyImportPromptActive] = useState(false);
   const [ownerLicenseDebugSnapshot, setOwnerLicenseDebugSnapshot] = useState<OwnerLicenseDebugSnapshot | null>(null);
   const [isEnablingLaunchAtLogin, setIsEnablingLaunchAtLogin] = useState(false);
   const [requestedTaskEditId, setRequestedTaskEditId] = useState<string | null>(null);
@@ -417,6 +418,7 @@ function AppContent() {
     }
 
     const promptImport = async () => {
+      setLegacyImportPromptActive(true);
       try {
         const confirmed = await showInlineConfirm({
           title: t('app.importLegacyPromptTitle'),
@@ -449,6 +451,8 @@ function AppContent() {
       } catch (error) {
         didPromptLegacyImportRef.current = false;
         console.error('Failed to import legacy channel data:', error);
+      } finally {
+        setLegacyImportPromptActive(false);
       }
     };
 
@@ -669,8 +673,15 @@ function AppContent() {
     } catch (err) {
       console.error('Failed to read first-run intro state:', err);
     }
-    setFirstRunIntroChecked(true);
   }, [settingsLoaded]);
+
+  // 첫 실행 안내와 가져오기 안내를 띄우는 effect 뒤에 두어야 한다.
+  // 같은 커밋에서 함께 반영되므로, 안내가 뜰 차례인데 연령대 요청이 먼저 나가지 않는다.
+  useEffect(() => {
+    if (startupComplete && distributionLoaded) {
+      setStartupPromptsScheduled(true);
+    }
+  }, [distributionLoaded, startupComplete]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -968,7 +979,8 @@ function AppContent() {
           startupComplete
           && distributionLoaded
           && distribution.channel === 'app_store'
-          && firstRunIntroChecked
+          && startupPromptsScheduled
+          && !legacyImportPromptActive
           && !showFirstRunIntro
           && inlineDialog === null
         }
