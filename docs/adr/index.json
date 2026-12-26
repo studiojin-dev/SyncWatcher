@@ -1,5 +1,21 @@
 [
   {
+    "id": "ADR-20261226-0043-AGE",
+    "title": "Age range request in the App Store channel",
+    "tags": [
+      "app-store",
+      "privacy",
+      "compliance",
+      "distribution",
+      "macos",
+      "swift-bridge"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-26",
+    "tldr": "The Mac App Store build asks once per install for the user's age range where California law appears to require it, discards the value, and never blocks the app on the answer. The GitHub build does not ask because it has no Declared Age Range entitlement.",
+    "path": "docs/adr/ADR-20261226-0043-AGE-age-range-request-in-app-store-channel.md"
+  },
+  {
     "id": "ADR-20261223-0042-OLK",
     "title": "Orphan cleanup deletes the link, not what it points to",
     "tags": [

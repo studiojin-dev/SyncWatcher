@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { StrictMode, type ReactNode } from 'react';
+import { StrictMode, useEffect, type ReactNode } from 'react';
 import type { SyncTask } from './hooks/useSyncTasks';
 import App from './App';
 import type { DistributionInfo } from './context/DistributionContext';
@@ -11,6 +11,7 @@ interface MockRuntimeState {
   settingsLoaded: boolean;
   tasksLoaded: boolean;
   setsLoaded: boolean;
+  initialRuntimeSynced: boolean;
   closeAction: 'quit' | 'background';
   notifications: boolean;
   isRegistered: boolean;
@@ -21,6 +22,7 @@ const runtimeState: MockRuntimeState = {
   settingsLoaded: true,
   tasksLoaded: true,
   setsLoaded: true,
+  initialRuntimeSynced: false,
   closeAction: 'quit',
   notifications: true,
   isRegistered: false,
@@ -175,7 +177,16 @@ vi.mock('./components/layout/AppShell', () => ({
 }));
 
 vi.mock('./components/runtime/BackendRuntimeBridge', () => ({
-  default: () => null,
+  default: ({ onInitialRuntimeSyncChange }: {
+    onInitialRuntimeSyncChange: (state: 'success') => void;
+  }) => {
+    useEffect(() => {
+      if (runtimeState.initialRuntimeSynced) {
+        onInitialRuntimeSyncChange('success');
+      }
+    }, [onInitialRuntimeSyncChange]);
+    return null;
+  },
 }));
 
 vi.mock('./components/runtime/SyncTaskSourceRecommendationBridge', () => ({
@@ -326,6 +337,7 @@ describe('App close lifecycle', () => {
     runtimeState.settingsLoaded = true;
     runtimeState.tasksLoaded = true;
     runtimeState.setsLoaded = true;
+    runtimeState.initialRuntimeSynced = false;
     runtimeState.closeAction = 'quit';
     runtimeState.notifications = true;
     runtimeState.isRegistered = false;
@@ -810,6 +822,58 @@ describe('App close lifecycle', () => {
     });
     expect(localStorage.getItem('syncwatcher_first_run_intro_seen')).toBe('1');
     expect(localStorage.getItem('syncwatcher_bg_intro_shown')).toBe('1');
+  });
+
+  it('requests the age signal on App Store builds only after the first-run intro closes', async () => {
+    localStorage.clear();
+    runtimeState.initialRuntimeSynced = true;
+    distributionState.info = {
+      ...distributionState.info,
+      channel: 'app_store',
+      purchaseProvider: 'app_store',
+      canSelfUpdate: false,
+    };
+    render(<App />);
+
+    const later = await screen.findByText('app.firstRunIntroLater');
+    expect(invokeMock).not.toHaveBeenCalledWith('request_age_signal');
+
+    fireEvent.click(later);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('request_age_signal');
+    });
+  });
+
+  it('requests the age signal only after the legacy import prompt closes', async () => {
+    runtimeState.initialRuntimeSynced = true;
+    distributionState.info = {
+      ...distributionState.info,
+      channel: 'app_store',
+      purchaseProvider: 'app_store',
+      canSelfUpdate: false,
+      legacyImportAvailable: true,
+    };
+    render(<App />);
+
+    const cancel = await screen.findByText('common.cancel');
+    expect(invokeMock).not.toHaveBeenCalledWith('request_age_signal');
+
+    fireEvent.click(cancel);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('request_age_signal');
+    });
+  });
+
+  it('never requests the age signal on GitHub builds', async () => {
+    runtimeState.initialRuntimeSynced = true;
+    render(<App />);
+
+    await waitFor(() => {
+      expect(updateCheckerPropsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ autoCheckEnabled: true }),
+      );
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith('request_age_signal');
   });
 
   it('enables launch at login from the first-run intro before dismissing', async () => {
