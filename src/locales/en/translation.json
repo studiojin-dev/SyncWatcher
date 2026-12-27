@@ -28,6 +28,7 @@
       "dashboard": "Volumes",
       "syncTasks": "Sync Tasks",
       "recurringSchedules": "Recurring Schedules",
+      "proxyLayout": "Proxy Folders",
       "activityLog": "Activity Log",
       "settings": "Settings",
       "help": "Help",
@@ -767,7 +768,7 @@
       "addRule": "Add rule",
       "unmatchedHint": "Files that match no rule keep their original relative path.",
       "tokensTitle": "Tokens",
-      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} date/time · {name} original stem · {ext}/{EXT}/{ext_lower} extension · {folder} source folder · {path} source sub-path · {category} folder name above · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} from EXIF. Missing values render empty; the original extension is kept.",
+      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} date/time · {name} original stem · {clip} original clip name (drops Sony S03 from proxies) · {ext}/{EXT}/{ext_lower} extension · {folder} source folder · {path} source sub-path · {category} folder name above · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} from EXIF. Missing values render empty; the original extension is kept.",
       "metadataCoverage": "Capture time and camera data come from JPEG, HEIF/HEIC and TIFF-based RAW (ARW, NEF, CR2, DNG, ORF, RW2, RAF…). MP4/MOV use the Sony XML sidecar or the file header. Other formats (CR3, MXF, AVI…) fall back to the file modified time.",
       "tokensDateHelp": "{date} = {yyyy}-{MM}-{dd}, {time} = {HH}{mm}{ss}, {datetime} = {yyyy}{MM}{dd}_{HH}{mm}{ss}. Date tokens always use this year-first ISO order regardless of the system language, so target paths never change when you switch languages. For a regional order, combine tokens yourself, e.g. {dd}-{MM}-{yyyy} or {MM}-{dd}-{yyyy}; note that only year-first folder names sort chronologically in the Finder.",
       "folderTemplatePlaceholder": "{yyyy}-{MM}-{dd}/{category} or {dd}-{MM}-{yyyy}/{category}",
@@ -812,6 +813,41 @@
       "syntaxOnePerLine": "One pattern per line",
       "syntaxLimits": "Max 300 patterns, 255 chars each",
       "addSet": "Add Exclusion Set"
+    },
+    "proxyLayout": {
+      "title": "Organize Proxy Folders",
+      "description": "Choose a folder and SyncWatcher finds the proxies in it and all its subfolders, then moves them where editing apps look for them: a Proxy folder beside the original clips, named after the original.",
+      "namingLabel": "Proxy file name",
+      "naming": {
+        "sameName": "Same name as the original (DaVinci Resolve, Final Cut Pro)",
+        "proxySuffix": "Original name + _Proxy (Premiere Pro)"
+      },
+      "chooseFolder": "Choose folder",
+      "rescan": "Scan again",
+      "scopeNote": "Subfolders are included. Original clips are never moved or renamed. Camera card folders (M4ROOT, DCIM) and app libraries are left as they are.",
+      "scanning": "Scanning folders…",
+      "applying": "Moving proxies…",
+      "movesTitle": "Proxies to move: {{count}}",
+      "nothingToMove": "There are no proxies to move.",
+      "alreadyOrganized": "Already organized: {{count}}",
+      "apply": "Move {{count}} proxies",
+      "moreRows": "{{count}} more not shown",
+      "skippedTitle": "Left as is: {{count}}",
+      "failuresTitle": "Could not move: {{count}}",
+      "confirmTitle": "Move the proxies?",
+      "confirmMessage": "{{count}} proxies will be moved and renamed. This cannot be undone automatically. If this folder is a sync target, update the save rule to the same layout first. Otherwise the moved proxies can appear as deletion candidates and be copied again to the old location. Mirrors of this folder will copy them again.",
+      "confirmApply": "Move",
+      "done": "Moved {{moved}} proxies.",
+      "donePartial": "Moved {{moved}} proxies. {{notMoved}} were not moved.",
+      "syncActive": "A sync task is running. Try again when it finishes.",
+      "reason": {
+        "noOriginal": "No original clip with a matching name was found.",
+        "ambiguousOriginal": "More than one original clip matches.",
+        "captureTimeMismatch": "The name matches, but the recording time differs from the original.",
+        "targetExists": "A file with that name is already there.",
+        "cameraCard": "Camera card folder. Its structure is kept.",
+        "unreadable": "This item could not be read."
+      }
     },
     "errorBoundary": {
       "title": "Something went wrong",

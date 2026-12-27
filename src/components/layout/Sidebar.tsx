@@ -11,6 +11,7 @@ import {
     IconRefresh,
     IconHistory,
     IconCalendarRepeat,
+    IconMovie,
     IconSettings,
     IconHelp,
     IconInfoCircle,
@@ -30,6 +31,7 @@ interface NavItem {
 const navItems: NavItem[] = [
     { id: 'sync-tasks', labelKey: 'nav.syncTasks', icon: IconRefresh },
     { id: 'recurring-schedules', labelKey: 'nav.recurringSchedules', icon: IconCalendarRepeat },
+    { id: 'proxy-layout', labelKey: 'nav.proxyLayout', icon: IconMovie },
     { id: 'dashboard', labelKey: 'nav.dashboard', icon: IconDashboard },
     { id: 'activity-log', labelKey: 'nav.activityLog', icon: IconHistory },
     { id: 'settings', labelKey: 'nav.settings', icon: IconSettings },

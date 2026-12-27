@@ -1,5 +1,22 @@
 [
   {
+    "id": "ADR-20261226-0043-PRX",
+    "title": "Editor-ready proxy layout and folder reorganization",
+    "tags": [
+      "sync-task",
+      "save-rules",
+      "camera",
+      "proxy",
+      "file-operations",
+      "safety",
+      "macos"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-26",
+    "tldr": "Store proxies as `Video/Proxy/<original name>` through a new `{clip}` token, and add a previewed, move-only tool that converts existing folders recursively.",
+    "path": "docs/adr/ADR-20261226-0043-PRX-editor-ready-proxy-layout.md"
+  },
+  {
     "id": "ADR-20261223-0042-OLK",
     "title": "Orphan cleanup deletes the link, not what it points to",
     "tags": [

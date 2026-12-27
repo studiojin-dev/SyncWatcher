@@ -28,6 +28,7 @@
       "dashboard": "卷",
       "syncTasks": "同步任务",
       "recurringSchedules": "定期执行",
+      "proxyLayout": "整理代理文件",
       "activityLog": "活动日志",
       "settings": "设置",
       "help": "帮助",
@@ -758,7 +759,7 @@
       "addRule": "添加规则",
       "unmatchedHint": "不匹配任何规则的文件保持原相对路径。",
       "tokensTitle": "令牌",
-      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 日期/时间 · {name} 原文件名（不含扩展名） · {ext}/{EXT}/{ext_lower} 扩展名 · {folder} 源文件夹名 · {path} 源子路径 · {category} 上方的文件夹名 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} 来自 EXIF。缺失值渲染为空；始终保留原扩展名。",
+      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 日期/时间 · {name} 原文件名（不含扩展名） · {clip} 原始片段名（去掉代理文件的 Sony S03） · {ext}/{EXT}/{ext_lower} 扩展名 · {folder} 源文件夹名 · {path} 源子路径 · {category} 上方的文件夹名 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} 来自 EXIF。缺失值渲染为空；始终保留原扩展名。",
       "metadataCoverage": "拍摄时间和相机信息来自 JPEG、HEIF/HEIC 以及 TIFF 类 RAW（ARW、NEF、CR2、DNG、ORF、RW2、RAF…）。MP4/MOV 使用 Sony XML 边车文件或文件头。其他格式（CR3、MXF、AVI…）回退为文件修改时间。",
       "tokensDateHelp": "{date} = {yyyy}-{MM}-{dd}，{time} = {HH}{mm}{ss}，{datetime} = {yyyy}{MM}{dd}_{HH}{mm}{ss}。日期标记始终使用年份在前的 ISO 顺序，与系统语言无关，因此切换语言不会改变目标路径。如需地区习惯的顺序，请自行组合标记，例如 {dd}-{MM}-{yyyy} 或 {MM}-{dd}-{yyyy}；注意只有年份在前的文件夹名才能在 Finder 中按日期排序。",
       "folderTemplatePlaceholder": "{yyyy}-{MM}-{dd}/{category} 或 {dd}-{MM}-{yyyy}/{category}",
@@ -803,6 +804,41 @@
       "syntaxOnePerLine": "每行一个模式",
       "syntaxLimits": "最多 300 个模式，每个最多 255 个字符",
       "addSet": "添加排除集合"
+    },
+    "proxyLayout": {
+      "title": "整理代理文件夹",
+      "description": "选择文件夹后，会搜索其中所有子文件夹里的代理文件，并移动到剪辑软件查找的位置：原始片段旁的 Proxy 文件夹，并按原始片段命名。",
+      "namingLabel": "代理文件名",
+      "naming": {
+        "sameName": "与原始片段同名（DaVinci Resolve、Final Cut Pro）",
+        "proxySuffix": "原始名称 + _Proxy（Premiere Pro）"
+      },
+      "chooseFolder": "选择文件夹",
+      "rescan": "重新扫描",
+      "scopeNote": "包含子文件夹。不会移动或重命名原始片段。相机存储卡文件夹（M4ROOT、DCIM）和应用资料库保持不变。",
+      "scanning": "正在扫描文件夹…",
+      "applying": "正在移动代理文件…",
+      "movesTitle": "要移动的代理文件：{{count}} 个",
+      "nothingToMove": "没有需要移动的代理文件。",
+      "alreadyOrganized": "已整理：{{count}} 个",
+      "apply": "移动 {{count}} 个代理文件",
+      "moreRows": "另有 {{count}} 个未显示",
+      "skippedTitle": "保持不变：{{count}} 个",
+      "failuresTitle": "无法移动：{{count}} 个",
+      "confirmTitle": "要移动代理文件吗？",
+      "confirmMessage": "将移动并重命名 {{count}} 个代理文件，无法自动撤销。如果此文件夹是同步任务的目标，请先将保存规则改为相同结构。否则，移动后的代理文件可能出现在待删除列表中，并被再次复制到原位置。镜像此文件夹的位置会再次复制这些文件。",
+      "confirmApply": "移动",
+      "done": "已移动 {{moved}} 个代理文件。",
+      "donePartial": "已移动 {{moved}} 个代理文件，{{notMoved}} 个未移动。",
+      "syncActive": "同步任务正在运行，请在完成后重试。",
+      "reason": {
+        "noOriginal": "未找到名称匹配的原始片段。",
+        "ambiguousOriginal": "有多个匹配的原始片段。",
+        "captureTimeMismatch": "名称相同，但拍摄时间与原始片段不同。",
+        "targetExists": "已存在同名文件。",
+        "cameraCard": "相机存储卡文件夹，保持原有结构。",
+        "unreadable": "无法读取此项目。"
+      }
     },
     "errorBoundary": {
       "title": "出现问题",
