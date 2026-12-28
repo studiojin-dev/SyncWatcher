@@ -10,10 +10,10 @@
 
 ## Age Range Request
 
-See `docs/adr/ADR-20261226-0043-AGE-age-range-request-in-app-store-channel.md`.
+See `docs/adr/ADR-20261228-0045-AGE-age-range-request-in-app-store-channel.md`.
 
 - Enable Declared Age Range on the App ID `dev.studiojin.syncwatcher.appstore`, then regenerate and download the provisioning profile before building.
-- Build with the macOS 26.4 SDK or later so the system eligibility checks are included.
+- Build with the macOS 26.4 SDK or later so the system eligibility checks are included. A build with an older SDK never asks, and the Swift compiler prints a warning.
 - Confirm `otool -l` lists `DeclaredAgeRange.framework` under `LC_LOAD_WEAK_DYLIB` in both architecture slices, and launch the app on macOS 15 or earlier.
 - Confirm the GitHub DMG build does not carry the `com.apple.developer.declared-age-range` entitlement.
 

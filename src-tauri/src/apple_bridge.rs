@@ -71,20 +71,6 @@ pub struct NetworkMountExecutionResult {
     pub error: Option<String>,
 }
 
-/// 연령대를 요청할 대상인지 판단할 재료. 연령대 자체는 들어 있지 않다.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgeSignalFacts {
-    /// macOS 26 이상이고 Declared Age Range가 들어 있는 빌드인지
-    pub supported: bool,
-    #[serde(default)]
-    pub system_requires: bool,
-    #[serde(default)]
-    pub storefront: Option<String>,
-    #[serde(default)]
-    pub time_zone: String,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgeSignalRequestStatus {
@@ -97,13 +83,19 @@ pub enum AgeSignalRequestStatus {
 
 #[cfg(target_os = "macos")]
 #[derive(Debug, Deserialize)]
+struct AgeSignalRequirement {
+    required: bool,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, Deserialize)]
 struct AgeSignalRequestResult {
     status: AgeSignalRequestStatus,
 }
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
-    fn syncwatcher_age_signal_facts() -> *mut c_char;
+    fn syncwatcher_age_signal_is_required() -> *mut c_char;
     fn syncwatcher_request_age_range() -> *mut c_char;
     fn syncwatcher_storekit_get_supporter_status(product_id: *const c_char) -> *mut c_char;
     fn syncwatcher_storekit_purchase_supporter(product_id: *const c_char) -> *mut c_char;
@@ -143,15 +135,17 @@ fn take_bridge_string(response_ptr: *mut c_char) -> Result<String, String> {
     Ok(response)
 }
 
+/// macOS가 이 사용자에게 연령대를 요청해야 한다고 하는지. macOS 26.2 미만은 늘 false다.
 #[cfg(target_os = "macos")]
-pub fn read_age_signal_facts() -> Result<AgeSignalFacts, String> {
-    let response = take_bridge_string(unsafe { syncwatcher_age_signal_facts() })?;
-    serde_json::from_str(&response)
-        .map_err(|error| format!("Failed to decode age signal facts: {error}"))
+pub fn age_signal_is_required() -> Result<bool, String> {
+    let response = take_bridge_string(unsafe { syncwatcher_age_signal_is_required() })?;
+    serde_json::from_str::<AgeSignalRequirement>(&response)
+        .map(|result| result.required)
+        .map_err(|error| format!("Failed to decode the age signal requirement: {error}"))
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn read_age_signal_facts() -> Result<AgeSignalFacts, String> {
+pub fn age_signal_is_required() -> Result<bool, String> {
     Err("Age signals are only available on macOS".to_string())
 }
 

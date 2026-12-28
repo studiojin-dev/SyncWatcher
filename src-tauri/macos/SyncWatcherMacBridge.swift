@@ -68,11 +68,8 @@ private struct KeychainSecretResultPayload: Encodable {
   let error: String?
 }
 
-private struct AgeSignalFactsPayload: Encodable {
-  let supported: Bool
-  let systemRequires: Bool
-  let storefront: String?
-  let timeZone: String
+private struct AgeSignalRequirementPayload: Encodable {
+  let required: Bool
 }
 
 private struct AgeRangeRequestPayload: Encodable {
@@ -295,30 +292,11 @@ private func restoreSupporter(productId: String) async -> PurchasePayload {
   }
 }
 
-private func ageSignalFacts() async -> AgeSignalFactsPayload {
-  #if canImport(DeclaredAgeRange)
-  if #available(macOS 26.0, *) {
-    return AgeSignalFactsPayload(
-      supported: true,
-      systemRequires: await systemRequiresAgeRange(),
-      storefront: await Storefront.current?.countryCode,
-      timeZone: TimeZone.current.identifier
-    )
-  }
-  #endif
-  return AgeSignalFactsPayload(
-    supported: false,
-    systemRequires: false,
-    storefront: nil,
-    timeZone: TimeZone.current.identifier
-  )
-}
-
-#if canImport(DeclaredAgeRange)
-@available(macOS 26.0, *)
+/// Only the system decides who must be asked. A check that fails counts as "not required"
+/// and is repeated on the next launch.
 private func systemRequiresAgeRange() async -> Bool {
   // requiredRegulatoryFeatures needs the 26.4 SDK, isEligibleForAgeFeatures the 26.2 SDK.
-  #if compiler(>=6.3)
+  #if canImport(DeclaredAgeRange) && compiler(>=6.3)
   if #available(macOS 26.4, *),
      let features = try? await AgeRangeService.shared.requiredRegulatoryFeatures,
      features.contains(.declaredAgeRangeRequired) {
@@ -327,10 +305,11 @@ private func systemRequiresAgeRange() async -> Bool {
   if #available(macOS 26.2, *) {
     return (try? await AgeRangeService.shared.isEligibleForAgeFeatures) ?? false
   }
+  #else
+  #warning("Built without the macOS 26.4 SDK: this build never requests the age range.")
   #endif
   return false
 }
-#endif
 
 /// The age range itself is discarded here and never crosses the bridge.
 @MainActor
@@ -357,10 +336,10 @@ private func requestAgeRange() async -> AgeRangeRequestPayload {
   return AgeRangeRequestPayload(status: "failed")
 }
 
-@_cdecl("syncwatcher_age_signal_facts")
-public func syncwatcher_age_signal_facts() -> UnsafeMutablePointer<CChar>? {
+@_cdecl("syncwatcher_age_signal_is_required")
+public func syncwatcher_age_signal_is_required() -> UnsafeMutablePointer<CChar>? {
   blockingBridgeCall {
-    await ageSignalFacts()
+    AgeSignalRequirementPayload(required: await systemRequiresAgeRange())
   }
 }
 
