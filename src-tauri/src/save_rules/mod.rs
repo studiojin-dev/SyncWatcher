@@ -147,6 +147,8 @@ pub struct SaveRuleMapper {
 pub struct MappedPath {
     pub target_relative: PathBuf,
     pub category: MediaCategory,
+    /// 날짜 토큰에 쓸 시각. 촬영 시각을 써야 하는데 이 규칙에서는 읽지 않았으면 `None`.
+    pub timestamp: Option<NaiveDateTime>,
 }
 
 impl SaveRuleMapper {
@@ -183,6 +185,17 @@ impl SaveRuleMapper {
         relative: &Path,
         modified: Option<SystemTime>,
     ) -> MappedPath {
+        self.map_with_timestamp(source_path, relative, modified, None)
+    }
+
+    /// `timestamp`가 있으면 파일 자신의 시각 대신 쓴다. 프록시를 원본과 같은 날짜로 저장할 때 쓴다 (ADR-0043).
+    pub fn map_with_timestamp(
+        &self,
+        source_path: &Path,
+        relative: &Path,
+        modified: Option<SystemTime>,
+        timestamp: Option<NaiveDateTime>,
+    ) -> MappedPath {
         let category = classify(relative);
         let extension = classify::lowercase_extension(relative);
         let Some(rule) = self
@@ -193,6 +206,7 @@ impl SaveRuleMapper {
             return MappedPath {
                 target_relative: relative.to_path_buf(),
                 category,
+                timestamp: None,
             };
         };
 
@@ -202,7 +216,11 @@ impl SaveRuleMapper {
             MediaMetadata::default()
         };
         let modified_naive = modified.and_then(metadata::system_time_to_local_naive);
-        let timestamp = self.resolve_timestamp(&metadata, modified_naive);
+        let timestamp =
+            timestamp.unwrap_or_else(|| self.resolve_timestamp(&metadata, modified_naive));
+        let known_timestamp = (rule.needs_capture_metadata
+            || self.date_source == DateSource::Modified)
+            .then_some(timestamp);
 
         let input = template::RenderInput {
             relative_path: relative,
@@ -223,11 +241,13 @@ impl SaveRuleMapper {
             return MappedPath {
                 target_relative: relative.to_path_buf(),
                 category,
+                timestamp: known_timestamp,
             };
         }
         MappedPath {
             target_relative,
             category,
+            timestamp: known_timestamp,
         }
     }
 

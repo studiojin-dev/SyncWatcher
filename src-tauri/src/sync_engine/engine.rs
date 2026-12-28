@@ -1859,13 +1859,28 @@ impl SyncEngine {
                 find_proxy_pairs(entries.iter().map(|(path, _)| path.as_path()), &mapper);
             entries.sort_by_key(|(path, _)| pairs.contains_key(path));
             let mut unresolved: HashMap<PathBuf, PathBuf> = HashMap::new();
+            let originals: HashSet<PathBuf> =
+                pairs.values().map(|pair| pair.original.clone()).collect();
+            let mut original_timestamps = HashMap::new();
             let mut resolver = CollisionResolver::default();
             let mut mapping: HashMap<PathBuf, PathBuf> = HashMap::with_capacity(entries.len());
             for (index, (relative, modified)) in entries.iter().enumerate() {
                 if index % 64 == 0 && cancel_token.as_ref().is_some_and(|t| t.is_cancelled()) {
                     anyhow::bail!("Operation cancelled while applying save rules");
                 }
-                let mapped = mapper.map(&source_root.join(relative), relative, Some(*modified));
+                // 프록시와 원본의 기록 시각이 조금 달라도 날짜 폴더와 이름이 갈라지지 않게 한다.
+                let original_timestamp = pairs
+                    .get(relative)
+                    .and_then(|pair| original_timestamps.get(&pair.original).copied());
+                let mapped = mapper.map_with_timestamp(
+                    &source_root.join(relative),
+                    relative,
+                    Some(*modified),
+                    original_timestamp,
+                );
+                if let (true, Some(timestamp)) = (originals.contains(relative), mapped.timestamp) {
+                    original_timestamps.insert(relative.clone(), timestamp);
+                }
                 let mut target = mapped.target_relative;
                 if let Some(pair) = pairs.get_mut(relative) {
                     if let (Some(before), Some(after)) =
@@ -3593,6 +3608,53 @@ mod tests {
             ];
             expected.sort();
             assert_eq!(targets, expected, "{proxy}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn proxies_use_the_date_of_their_original() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let midnight = chrono::NaiveDate::from_ymd_opt(2026, 10, 23)
+            .and_then(|date| date.and_hms_opt(0, 0, 0))
+            .and_then(|time| time.and_local_timezone(chrono::Local).earliest())
+            .map(SystemTime::from)
+            .unwrap();
+        let second = std::time::Duration::from_secs(1);
+        for (path, modified) in [
+            ("M4ROOT/CLIP/C0001.MP4", midnight - second),
+            ("M4ROOT/SUB/C0001S03.MP4", midnight),
+            ("M4ROOT/SUB/C0002S03.MP4", midnight),
+        ] {
+            write_file(source.path(), path, b"clip").await?;
+            filetime::set_file_mtime(
+                source.path().join(path),
+                filetime::FileTime::from_system_time(modified),
+            )?;
+        }
+        let template = crate::save_rules::built_in_templates()
+            .into_iter()
+            .find(|template| template.id == crate::save_rules::PRESET_CAMERA_DATED_FILENAMES)
+            .unwrap();
+        let engine = engine_for(&source, &target);
+        let dry_run = engine.dry_run(&options_with_rule(template)).await?;
+        for (path, expected) in [
+            (
+                "M4ROOT/CLIP/C0001.MP4",
+                "2026-10-22/Video/20261022_235959_C0001.MP4",
+            ),
+            (
+                "M4ROOT/SUB/C0001S03.MP4",
+                "2026-10-22/Video/Proxy/20261022_235959_C0001.MP4",
+            ),
+            // 원본이 없으면 자기 시각을 쓴다.
+            (
+                "M4ROOT/SUB/C0002S03.MP4",
+                "2026-10-23/Video/Proxy/20261023_000000_C0002.MP4",
+            ),
+        ] {
+            assert_eq!(target_of(&dry_run, &source, path), Path::new(expected));
         }
         Ok(())
     }
