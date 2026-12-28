@@ -28,6 +28,7 @@ An ADR is required for this decision.
 - `SyncTaskRecord.saveRuleId: Option<String>`; `None` keeps today's mirroring behaviour byte-for-byte. Update requests distinguish "omit = keep" from "null = clear".
 - Four built-in presets (`camera-by-type`, `camera-by-date-type`, `camera-by-date`, `camera-dated-filenames`) are created on first load, editable, and restored by an explicit reset command that keeps user templates.
 - [ADR-0041](ADR-20261211-0041-THM-sony-video-thumbnail-exclusion-in-camera-presets.md) adds a source exclusion for Sony M4ROOT/THMBNL JPEG previews in these four presets before mapping. Mirroring and custom templates keep their existing behavior.
+- [ADR-0043](ADR-20261226-0043-PRX-editor-ready-proxy-layout.md) adds the `{clip}` token and moves proxies to `Video/Proxy` in the three type-based presets.
 
 ### Templates and metadata
 

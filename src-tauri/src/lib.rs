@@ -14,6 +14,7 @@ pub mod mcp_jobs;
 pub mod mcp_stdio;
 pub mod network_mount;
 pub mod path_validation;
+pub mod proxy_layout;
 pub mod recurring;
 pub mod save_rules;
 pub mod security_scoped;
@@ -7519,6 +7520,60 @@ async fn preview_save_rule_template(
     save_rules::preview_template(&template)
 }
 
+fn validate_proxy_layout_root(root: &str) -> Result<PathBuf, String> {
+    input_validation::validate_path_argument(root).map_err(|e| e.to_string())?;
+    let root = PathBuf::from(root);
+    if !root.is_absolute() {
+        return Err("Folder path must be absolute".to_string());
+    }
+    Ok(root)
+}
+
+/// 선택한 폴더의 하위까지 훑어 프록시 이동 계획을 만든다. 파일은 바꾸지 않는다 (ADR-0043).
+#[tauri::command]
+async fn preview_proxy_layout(
+    root: String,
+    naming: proxy_layout::ProxyNaming,
+) -> Result<proxy_layout::ProxyLayoutPlan, String> {
+    let root = validate_proxy_layout_root(&root)?;
+    tokio::task::spawn_blocking(move || proxy_layout::plan(&root, naming))
+        .await
+        .map_err(|e| format!("Proxy scan failed: {e}"))?
+}
+
+/// 미리보기에서 확인한 이동만 실행한다 (ADR-0043).
+#[tauri::command]
+async fn apply_proxy_layout(
+    root: String,
+    naming: proxy_layout::ProxyNaming,
+    moves: Vec<proxy_layout::ProxyMove>,
+    state: tauri::State<'_, AppState>,
+) -> Result<proxy_layout::ProxyLayoutResult, String> {
+    let root = validate_proxy_layout_root(&root)?;
+    if !state.active_task_operations.read().await.is_empty() {
+        return Err("PROXY_LAYOUT_SYNC_ACTIVE".to_string());
+    }
+    let result = tokio::task::spawn_blocking(move || proxy_layout::apply(&root, naming, &moves))
+        .await
+        .map_err(|e| format!("Proxy move failed: {e}"))??;
+    state.log_manager.log_with_category(
+        if result.failures.is_empty() {
+            "info"
+        } else {
+            "warning"
+        },
+        &format!(
+            "Proxy layout applied: moved={}, changed_since_preview={}, failures={}",
+            result.moved,
+            result.changed_since_preview,
+            result.failures.len()
+        ),
+        None,
+        LogCategory::Other,
+    );
+    Ok(result)
+}
+
 #[tauri::command]
 async fn reset_exclusion_sets(
     app: tauri::AppHandle,
@@ -11241,6 +11296,8 @@ pub fn run() {
             delete_save_rule_template,
             reset_save_rule_templates,
             preview_save_rule_template,
+            preview_proxy_layout,
+            apply_proxy_layout,
             list_exclusion_sets,
             create_exclusion_set,
             update_exclusion_set,

@@ -19,7 +19,7 @@ const IMAGE_EXTENSIONS: &[&str] = &[
     "gif", "psd",
 ];
 
-const VIDEO_EXTENSIONS: &[&str] = &[
+pub(crate) const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "m4v", "mxf", "avi", "mts", "m2ts", "mkv", "3gp", "braw", "r3d", "insv", "360",
     "wmv", "mpg", "mpeg",
 ];
@@ -31,7 +31,7 @@ const METADATA_EXTENSIONS: &[&str] = &[
     "idx",
 ];
 
-const PROXY_DIR_NAMES: &[&str] = &["SUB", "PROXY", "PROXIES"];
+pub(crate) const PROXY_DIR_NAMES: &[&str] = &["SUB", "PROXY", "PROXIES"];
 
 /// 확장자를 소문자로 돌려준다 (점 없음).
 pub fn lowercase_extension(path: &Path) -> String {
@@ -57,16 +57,22 @@ fn has_proxy_directory(path: &Path) -> bool {
     })
 }
 
-/// Sony 프록시 파일명: `C0001S03.MP4`처럼 스템이 `S0<숫자>`로 끝난다.
-fn has_sony_proxy_suffix(path: &Path) -> bool {
-    let Some(stem) = path.file_stem().and_then(|value| value.to_str()) else {
-        return false;
-    };
+/// Sony 프록시 파일명 스템(`C0001S03`)에서 원본 클립 이름(`C0001`)을 돌려준다.
+/// 스템이 `S0<숫자>`로 끝나지 않으면 `None`.
+pub fn strip_sony_proxy_suffix(stem: &str) -> Option<&str> {
     let bytes = stem.as_bytes();
-    bytes.len() >= 4
+    let is_proxy_stem = bytes.len() >= 4
         && bytes[bytes.len() - 3].eq_ignore_ascii_case(&b'S')
         && bytes[bytes.len() - 2] == b'0'
-        && bytes[bytes.len() - 1].is_ascii_digit()
+        && bytes[bytes.len() - 1].is_ascii_digit();
+    is_proxy_stem.then(|| &stem[..stem.len() - 3])
+}
+
+fn has_sony_proxy_suffix(path: &Path) -> bool {
+    path.file_stem()
+        .and_then(|value| value.to_str())
+        .and_then(strip_sony_proxy_suffix)
+        .is_some()
 }
 
 /// Sony가 동영상 미리보기용으로 생성한 JPEG. 크기나 파일명만으로 사진을 제외하지 않는다.
