@@ -215,6 +215,10 @@ ORIGINAL_APPLE_TEAM_ID="${APPLE_TEAM_ID:-}"
 export APPLE_SIGNING_IDENTITY="${APPLE_APP_STORE_SIGNING_IDENTITY}"
 unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
 
+# Xcode 27.3 with Rust 1.94.1 strips proc-macro libraries into files that rustc cannot load
+# ("mis-aligned LINKEDIT string pool"), so the release build fails without this.
+export CARGO_PROFILE_RELEASE_STRIP=none
+
 pnpm tauri build --no-bundle --target universal-apple-darwin --config "${APPSTORE_BUILD_CONFIG}" -- --locked
 
 UNIVERSAL_BIN_DIR="${REPO_ROOT}/src-tauri/target/universal-apple-darwin/release"
