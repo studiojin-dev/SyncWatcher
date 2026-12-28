@@ -71,10 +71,18 @@ fn build_macos_bridge() {
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     println!("cargo:rustc-link-lib=static=syncwatcher_macos_bridge");
+    println!("cargo:rustc-link-lib=framework=AppKit");
     println!("cargo:rustc-link-lib=framework=Foundation");
     println!("cargo:rustc-link-lib=framework=NetFS");
     println!("cargo:rustc-link-lib=framework=Security");
     println!("cargo:rustc-link-lib=framework=StoreKit");
+    // macOS 26부터 있는 프레임워크다. 약하게 연결해야 macOS 12~15에서도 앱이 켜진다.
+    if PathBuf::from(&sdk_path)
+        .join("System/Library/Frameworks/DeclaredAgeRange.framework")
+        .exists()
+    {
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,DeclaredAgeRange");
+    }
     for runtime_path in swift_runtime_library_paths {
         println!("cargo:rustc-link-search=native={runtime_path}");
         println!("cargo:rustc-link-arg=-Wl,-rpath,{runtime_path}");

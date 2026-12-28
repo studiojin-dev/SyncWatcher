@@ -71,8 +71,32 @@ pub struct NetworkMountExecutionResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgeSignalRequestStatus {
+    /// 공유했거나 거절했다. 어느 쪽인지는 전달하지 않는다.
+    Answered,
+    /// 시스템 창을 붙일 창이 없다.
+    NotReady,
+    Failed,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, Deserialize)]
+struct AgeSignalRequirement {
+    required: bool,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, Deserialize)]
+struct AgeSignalRequestResult {
+    status: AgeSignalRequestStatus,
+}
+
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
+    fn syncwatcher_age_signal_is_required() -> *mut c_char;
+    fn syncwatcher_request_age_range() -> *mut c_char;
     fn syncwatcher_storekit_get_supporter_status(product_id: *const c_char) -> *mut c_char;
     fn syncwatcher_storekit_purchase_supporter(product_id: *const c_char) -> *mut c_char;
     fn syncwatcher_storekit_restore_supporter(product_id: *const c_char) -> *mut c_char;
@@ -93,7 +117,11 @@ where
 {
     let input_c_string = CString::new(input)
         .map_err(|_| "Bridge input contained an interior null byte".to_string())?;
-    let response_ptr = bridge_call(input_c_string.as_ptr());
+    take_bridge_string(bridge_call(input_c_string.as_ptr()))
+}
+
+#[cfg(target_os = "macos")]
+fn take_bridge_string(response_ptr: *mut c_char) -> Result<String, String> {
     if response_ptr.is_null() {
         return Err("Native Apple bridge returned an empty response".to_string());
     }
@@ -105,6 +133,34 @@ where
         syncwatcher_free_bridge_string(response_ptr);
     }
     Ok(response)
+}
+
+/// macOS가 이 사용자에게 연령대를 요청해야 한다고 하는지. macOS 26.2 미만은 늘 false다.
+#[cfg(target_os = "macos")]
+pub fn age_signal_is_required() -> Result<bool, String> {
+    let response = take_bridge_string(unsafe { syncwatcher_age_signal_is_required() })?;
+    serde_json::from_str::<AgeSignalRequirement>(&response)
+        .map(|result| result.required)
+        .map_err(|error| format!("Failed to decode the age signal requirement: {error}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn age_signal_is_required() -> Result<bool, String> {
+    Err("Age signals are only available on macOS".to_string())
+}
+
+/// 사용자가 시스템 창에 답할 때까지 현재 스레드를 막는다. 메인 스레드에서 부르지 않는다.
+#[cfg(target_os = "macos")]
+pub fn request_age_range() -> Result<AgeSignalRequestStatus, String> {
+    let response = take_bridge_string(unsafe { syncwatcher_request_age_range() })?;
+    serde_json::from_str::<AgeSignalRequestResult>(&response)
+        .map(|result| result.status)
+        .map_err(|error| format!("Failed to decode age range request result: {error}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn request_age_range() -> Result<AgeSignalRequestStatus, String> {
+    Err("Age signals are only available on macOS".to_string())
 }
 
 #[cfg(target_os = "macos")]
