@@ -28,6 +28,7 @@
       "dashboard": "Volúmenes",
       "syncTasks": "Tareas de Sincronización",
       "recurringSchedules": "Ejecuciones Programadas",
+      "proxyLayout": "Carpetas de proxies",
       "activityLog": "Registro de Actividad",
       "settings": "Configuración",
       "help": "Ayuda",
@@ -759,7 +760,7 @@
       "addRule": "Añadir regla",
       "unmatchedHint": "Los archivos que no coinciden con ninguna regla conservan su ruta relativa original.",
       "tokensTitle": "Tokens",
-      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} fecha/hora · {name} nombre original sin extensión · {ext}/{EXT}/{ext_lower} extensión · {folder} carpeta de origen · {path} subruta de origen · {category} nombre de carpeta de arriba · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} desde EXIF. Los valores ausentes quedan vacíos; la extensión original se conserva.",
+      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} fecha/hora · {name} nombre original sin extensión · {clip} nombre del clip original (quita S03 de los proxies Sony) · {ext}/{EXT}/{ext_lower} extensión · {folder} carpeta de origen · {path} subruta de origen · {category} nombre de carpeta de arriba · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} desde EXIF. Los valores ausentes quedan vacíos; la extensión original se conserva.",
       "metadataCoverage": "La hora de captura y los datos de cámara provienen de JPEG, HEIF/HEIC y RAW basados en TIFF (ARW, NEF, CR2, DNG, ORF, RW2, RAF…). MP4/MOV usan el XML lateral de Sony o la cabecera del archivo. Otros formatos (CR3, MXF, AVI…) usan la fecha de modificación.",
       "tokensDateHelp": "{date} = {yyyy}-{MM}-{dd}, {time} = {HH}{mm}{ss}, {datetime} = {yyyy}{MM}{dd}_{HH}{mm}{ss}. Los tokens de fecha usan siempre este orden ISO con el año primero, sea cual sea el idioma del sistema, así que las rutas de destino no cambian al cambiar de idioma. Para un orden regional, combina los tokens tú mismo, p. ej. {dd}-{MM}-{yyyy} o {MM}-{dd}-{yyyy}; ten en cuenta que solo las carpetas con el año primero se ordenan cronológicamente en el Finder.",
       "folderTemplatePlaceholder": "{yyyy}-{MM}-{dd}/{category} o {dd}-{MM}-{yyyy}/{category}",
@@ -804,6 +805,41 @@
       "syntaxOnePerLine": "Un patrón por línea",
       "syntaxLimits": "Máximo 300 patrones, 255 caracteres cada uno",
       "addSet": "Añadir conjunto de exclusión"
+    },
+    "proxyLayout": {
+      "title": "Organizar carpetas de proxies",
+      "description": "Elige una carpeta y SyncWatcher busca los proxies en ella y en todas sus subcarpetas, y los mueve adonde los buscan las apps de edición: una carpeta Proxy junto a los clips originales, con el nombre del original.",
+      "namingLabel": "Nombre de los proxies",
+      "naming": {
+        "sameName": "Mismo nombre que el original (DaVinci Resolve, Final Cut Pro)",
+        "proxySuffix": "Nombre original + _Proxy (Premiere Pro)"
+      },
+      "chooseFolder": "Elegir carpeta",
+      "rescan": "Volver a buscar",
+      "scopeNote": "Incluye las subcarpetas. Los clips originales nunca se mueven ni cambian de nombre. Las carpetas de tarjetas de cámara (M4ROOT, DCIM) y las bibliotecas de apps se dejan como están.",
+      "scanning": "Buscando en las carpetas…",
+      "applying": "Moviendo proxies…",
+      "movesTitle": "Proxies por mover: {{count}}",
+      "nothingToMove": "No hay proxies por mover.",
+      "alreadyOrganized": "Ya organizados: {{count}}",
+      "apply": "Mover {{count}} proxies",
+      "moreRows": "{{count}} más sin mostrar",
+      "skippedTitle": "Sin cambios: {{count}}",
+      "failuresTitle": "No se pudieron mover: {{count}}",
+      "confirmTitle": "¿Mover los proxies?",
+      "confirmMessage": "Se moverán y renombrarán {{count}} proxies. No se puede deshacer automáticamente. Si esta carpeta es destino de una tarea, cambia antes la regla de guardado a la misma estructura. Si no, los proxies movidos pueden aparecer como candidatos a eliminación y volver a copiarse en la ubicación anterior. Las réplicas de esta carpeta los copiarán de nuevo.",
+      "confirmApply": "Mover",
+      "done": "Se movieron {{moved}} proxies.",
+      "donePartial": "Se movieron {{moved}} proxies. {{notMoved}} no se movieron.",
+      "syncActive": "Hay una tarea de sincronización en curso. Inténtalo de nuevo cuando termine.",
+      "reason": {
+        "noOriginal": "No se encontró un clip original con el mismo nombre.",
+        "ambiguousOriginal": "Coincide más de un clip original.",
+        "captureTimeMismatch": "El nombre coincide, pero la hora de grabación es distinta de la del original.",
+        "targetExists": "Ya existe un archivo con ese nombre.",
+        "cameraCard": "Carpeta de tarjeta de cámara. Se conserva su estructura.",
+        "unreadable": "No se pudo leer este elemento."
+      }
     },
     "errorBoundary": {
       "title": "Algo salió mal",

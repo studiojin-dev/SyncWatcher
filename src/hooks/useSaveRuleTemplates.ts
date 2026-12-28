@@ -69,7 +69,7 @@ export const DEFAULT_CATEGORY_NAMES: SaveRuleCategoryNames = {
 /** 템플릿 문법에서 쓸 수 있는 토큰 목록 (백엔드 `save_rules::template::Token`과 동일). */
 export const SAVE_RULE_TOKENS: string[] = [
     'yyyy', 'yy', 'MM', 'dd', 'HH', 'mm', 'ss', 'date', 'time', 'datetime',
-    'name', 'ext', 'EXT', 'ext_lower', 'folder', 'path', 'category',
+    'name', 'clip', 'ext', 'EXT', 'ext_lower', 'folder', 'path', 'category',
     'make', 'model', 'camera', 'serial', 'iso', 'fnumber', 'aperture', 'shutter', 'focal',
 ];
 

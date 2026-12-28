@@ -40,6 +40,7 @@ import type {
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const ActivityLogView = lazy(() => import('./views/ActivityLogView'));
 const RecurringSchedulesView = lazy(() => import('./views/RecurringSchedulesView'));
+const ProxyLayoutView = lazy(() => import('./views/ProxyLayoutView'));
 const SettingsView = lazy(() => import('./views/SettingsView'));
 const HelpView = lazy(() => import('./views/HelpView'));
 const AboutView = lazy(() => import('./views/AboutView'));
@@ -953,6 +954,8 @@ function AppContent() {
         return <ActivityLogView />;
       case 'recurring-schedules':
         return <RecurringSchedulesView />;
+      case 'proxy-layout':
+        return <ProxyLayoutView />;
       case 'settings':
         return <SettingsView />;
       case 'help':

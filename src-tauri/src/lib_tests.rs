@@ -243,6 +243,56 @@ mod integration_tests {
         );
     }
 
+    #[tokio::test]
+    async fn interrupted_conflict_copy_keeps_the_existing_target() {
+        let source_root = tempdir().expect("source temp dir should create");
+        let target_root = tempdir().expect("target temp dir should create");
+        let source = source_root.path().join("clip.bin");
+        let target = target_root.path().join("clip.bin");
+        std::fs::write(&source, vec![7u8; 32 * 1024 * 1024]).expect("source should write");
+        std::fs::write(&target, "good backup").expect("target should write");
+
+        {
+            let copy = copy_file_preserve_under_root(&source, target_root.path(), &target);
+            tokio::pin!(copy);
+            // 복사가 실제로 쓰기 시작한 뒤에 future를 버린다.
+            loop {
+                tokio::select! {
+                    biased;
+                    result = &mut copy => panic!("copy finished before interruption: {result:?}"),
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(1)) => {}
+                }
+                let started = std::fs::read_dir(target_root.path())
+                    .expect("target should list")
+                    .filter_map(|entry| entry.ok()?.metadata().ok())
+                    .any(|meta| meta.len() > 64 * 1024);
+                if started {
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        assert_eq!(
+            std::fs::read(&target).expect("target should read"),
+            b"good backup"
+        );
+        assert_eq!(
+            std::fs::read_dir(target_root.path())
+                .expect("target should list")
+                .count(),
+            1
+        );
+
+        copy_file_preserve_under_root(&source, target_root.path(), &target)
+            .await
+            .expect("uninterrupted copy should succeed");
+        assert_eq!(
+            std::fs::metadata(&target).expect("target metadata").len(),
+            32 * 1024 * 1024
+        );
+    }
+
     fn build_network_mount() -> NetworkMountRecord {
         build_network_mount_with_credentials("smb://nas.local/share", Some("backup-user"))
     }

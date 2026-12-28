@@ -1,5 +1,9 @@
 use crate::copy_history::{self, CopyHistoryLedger};
-use crate::save_rules::{CollisionResolver, SaveRuleMapper, SaveRuleTemplateRecord};
+use crate::save_rules::classify::PROXY_DIR_NAMES;
+use crate::save_rules::{
+    classify, CollisionResolver, MediaCategory, SaveRuleMapper, SaveRuleTemplateRecord,
+};
+use crate::sync_engine::file_copy;
 use crate::sync_engine::types::{
     ConflictFileSnapshot, CopyHistoryCandidate, DeleteOrphanFailure, DeleteOrphanResult,
     DryRunPhase, DryRunProgress, DryRunResult, DryRunSummary, FileDiff, FileDiffKind, FileMetadata,
@@ -12,12 +16,10 @@ use globset::{Glob, GlobSetBuilder};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::hash::Hasher;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::SystemTime;
 use tokio::fs;
-use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 use walkdir::WalkDir; // Import Context trait
 
@@ -57,6 +59,95 @@ struct PlannedFile {
     source_index: usize,
     file_index: usize,
     target_relative: PathBuf,
+}
+
+/// 원본과 같은 이름으로 저장할 프록시의 짝 (ADR-0043).
+struct ProxyPair {
+    original: PathBuf,
+    /// 타깃 파일명 안에 들어 있는 클립 이름
+    clip: String,
+}
+
+#[derive(Default)]
+struct TargetMapping {
+    paths: HashMap<PathBuf, PathBuf>,
+    pairs: HashMap<PathBuf, ProxyPair>,
+}
+
+/// 프록시의 원본을 같은 폴더에서 찾고, 프록시 전용 폴더이면 상위 폴더와
+/// 카메라가 원본을 두는 옆 폴더(Sony `CLIP`, Panasonic P2 `VIDEO`)에서도 찾는다.
+fn find_proxy_pairs<'a>(
+    files: impl Iterator<Item = &'a Path> + Clone,
+    mapper: &SaveRuleMapper,
+) -> HashMap<PathBuf, ProxyPair> {
+    let key = |path: &Path| path.to_string_lossy().to_lowercase();
+    let originals: HashMap<String, &Path> = files
+        .clone()
+        .filter(|path| classify(path) == MediaCategory::Video)
+        .map(|path| (key(&path.with_extension("")), path))
+        .collect();
+    files
+        .filter_map(|proxy| {
+            let clip = mapper.proxy_clip_name(proxy)?;
+            let folder = proxy.parent()?;
+            let mut candidates = vec![folder.join(clip)];
+            let is_proxy_folder = folder.file_name().is_some_and(|name| {
+                PROXY_DIR_NAMES
+                    .iter()
+                    .any(|proxy_name| name.eq_ignore_ascii_case(proxy_name))
+            });
+            if let (true, Some(parent)) = (is_proxy_folder, folder.parent()) {
+                candidates.push(parent.join(clip));
+                candidates.extend(["CLIP", "VIDEO"].map(|name| parent.join(name).join(clip)));
+            }
+            let original = candidates
+                .iter()
+                .find_map(|candidate| originals.get(&key(candidate)))?;
+            Some((
+                proxy.to_path_buf(),
+                ProxyPair {
+                    original: original.to_path_buf(),
+                    clip: clip.to_string(),
+                },
+            ))
+        })
+        .collect()
+}
+
+/// 원본 이름에 붙은 충돌 접미사를 프록시 이름의 같은 자리에도 붙인다.
+/// 두 이름의 형식이 다르면 클립 이름 바로 뒤에 붙인다.
+/// 그러지 않으면 프록시가 이름이 같은 다른 원본의 것으로 보인다.
+fn follow_original_suffix(
+    proxy_target: PathBuf,
+    pair: &mut ProxyPair,
+    original_before: &Path,
+    original_after: &Path,
+) -> PathBuf {
+    let stem = |path: &Path| {
+        path.file_stem()
+            .map(|value| value.to_string_lossy().to_string())
+            .unwrap_or_default()
+    };
+    let before = stem(original_before);
+    let after = stem(original_after);
+    let suffix = match after.strip_prefix(&before) {
+        Some(suffix) if !suffix.is_empty() => suffix,
+        _ => return proxy_target,
+    };
+    let mut name = stem(&proxy_target);
+    let position = if name.starts_with(&before) {
+        before.len()
+    } else {
+        name.rfind(&pair.clip)
+            .map_or(name.len(), |start| start + pair.clip.len())
+    };
+    name.insert_str(position, suffix);
+    pair.clip.push_str(suffix);
+    if let Some(extension) = proxy_target.extension() {
+        name.push('.');
+        name.push_str(&extension.to_string_lossy());
+    }
+    proxy_target.with_file_name(name)
 }
 
 /// 소스 순서 글자. 기본 소스가 `a`, 두 번째가 `b` …
@@ -135,7 +226,10 @@ fn is_hard_ignored_root_metadata_dir(relative_path: &Path, is_dir: bool) -> bool
     }
 }
 
-async fn reject_symlink_destination_under_root(root: &Path, target: &Path) -> Result<()> {
+pub(super) async fn reject_symlink_destination_under_root(
+    root: &Path,
+    target: &Path,
+) -> Result<()> {
     let relative = target.strip_prefix(root).with_context(|| {
         format!(
             "Target path '{}' is not under sync target root '{}'",
@@ -302,24 +396,42 @@ impl SyncEngine {
         let mut taken: HashSet<PathBuf> = HashSet::new();
         let mut claimants: HashMap<PathBuf, Vec<(usize, usize)>> = HashMap::new();
         let mut hash_cache: HashMap<(usize, usize), String> = HashMap::new();
+        let mut final_targets: HashMap<(usize, usize), PathBuf> = HashMap::new();
 
         for (source_index, scanned) in sources.iter().enumerate() {
-            let mapping = match save_rule {
-                Some(rule) => Some(
+            let TargetMapping {
+                paths: mapping,
+                mut pairs,
+            } = match save_rule {
+                Some(rule) => {
                     Self::build_target_mapping(
                         &scanned.root,
                         &scanned.files,
                         rule,
                         cancel_token.clone(),
                     )
-                    .await?,
-                ),
-                None => None,
+                    .await?
+                }
+                None => TargetMapping::default(),
+            };
+            let file_indexes: HashMap<&Path, usize> = if pairs.is_empty() {
+                HashMap::new()
+            } else {
+                scanned
+                    .files
+                    .iter()
+                    .enumerate()
+                    .map(|(index, file)| (file.path.as_path(), index))
+                    .collect()
             };
             let mut order: Vec<usize> = (0..scanned.files.len())
                 .filter(|&index| scanned.files[index].is_file)
                 .collect();
-            order.sort_by(|a, b| scanned.files[*a].path.cmp(&scanned.files[*b].path));
+            // 짝이 있는 프록시는 원본의 최종 이름이 정해진 뒤에 처리한다.
+            order.sort_by_key(|&index| {
+                let path = &scanned.files[index].path;
+                (pairs.contains_key(path), path)
+            });
 
             for file_index in order {
                 if cancel_token.as_ref().is_some_and(|t| t.is_cancelled()) {
@@ -327,9 +439,9 @@ impl SyncEngine {
                 }
                 let file = &scanned.files[file_index];
                 planned_files += 1;
-                let base = mapping
-                    .as_ref()
-                    .and_then(|mapping| mapping.get(&file.path).cloned())
+                let mut base = mapping
+                    .get(&file.path)
+                    .cloned()
                     .unwrap_or_else(|| file.path.clone());
 
                 if !multi_source {
@@ -341,8 +453,20 @@ impl SyncEngine {
                     continue;
                 }
 
+                if let Some(pair) = pairs.get_mut(&file.path) {
+                    let original_final = file_indexes
+                        .get(pair.original.as_path())
+                        .and_then(|index| final_targets.get(&(source_index, *index)));
+                    if let (Some(before), Some(after)) =
+                        (mapping.get(&pair.original), original_final)
+                    {
+                        base = follow_original_suffix(base, pair, before, after);
+                    }
+                }
+
                 if !taken.contains(&base) {
                     taken.insert(base.clone());
+                    final_targets.insert((source_index, file_index), base.clone());
                     claimants
                         .entry(base.clone())
                         .or_default()
@@ -384,7 +508,7 @@ impl SyncEngine {
                         },
                     ));
                 }
-                let mut duplicate = false;
+                let mut duplicate = None;
                 for (other_source, other_file) in earlier {
                     if sources[other_source].files[other_file].size != file.size {
                         continue;
@@ -396,11 +520,14 @@ impl SyncEngine {
                         .cached_checksum(&mut hash_cache, sources, source_index, file_index)
                         .await?;
                     if other_hash == own_hash {
-                        duplicate = true;
+                        duplicate = Some((other_source, other_file));
                         break;
                     }
                 }
-                if duplicate {
+                if let Some(other) = duplicate {
+                    if let Some(target) = final_targets.get(&other).cloned() {
+                        final_targets.insert((source_index, file_index), target);
+                    }
                     continue;
                 }
 
@@ -410,6 +537,7 @@ impl SyncEngine {
                     .push((source_index, file_index));
                 let resolved = resolve_cross_source_collision(&base, scanned.position, &taken);
                 taken.insert(resolved.clone());
+                final_targets.insert((source_index, file_index), resolved.clone());
                 planned.push(PlannedFile {
                     source_index,
                     file_index,
@@ -474,23 +602,7 @@ impl SyncEngine {
     }
 
     async fn calculate_checksum(&self, path: &Path) -> Result<String> {
-        use twox_hash::XxHash64;
-
-        let mut file = fs::File::open(path)
-            .await
-            .with_context(|| format!("Failed to open file for checksum: {:?}", path))?;
-        let mut hasher = XxHash64::with_seed(0);
-        let mut buffer = [0u8; 8192];
-
-        loop {
-            let n = file.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            hasher.write(&buffer[..n]);
-        }
-
-        Ok(format!("{:x}", hasher.finish()))
+        file_copy::checksum_file(path).await
     }
 
     async fn read_directory<P>(
@@ -620,6 +732,14 @@ impl SyncEngine {
 
                 // Root directory itself is yielded, skip it
                 if path == dir_buf {
+                    continue;
+                }
+
+                // 소스가 다른 작업의 타깃이면 중단된 복사의 임시 파일이 있을 수 있다. 타깃
+                // 스캔에서는 거르지 않아야 정리 목록에 보인다 (ADR-0044).
+                if phase == DryRunPhase::ScanningSource
+                    && file_copy::is_partial_copy_name(entry.file_name())
+                {
                     continue;
                 }
 
@@ -1724,7 +1844,7 @@ impl SyncEngine {
         source_files: &[FileMetadata],
         save_rule: &SaveRuleTemplateRecord,
         cancel_token: Option<CancellationToken>,
-    ) -> Result<HashMap<PathBuf, PathBuf>> {
+    ) -> Result<TargetMapping> {
         let mapper = SaveRuleMapper::new(save_rule)
             .map_err(|error| anyhow::anyhow!("Invalid save rule template: {error}"))?;
         let mut entries: Vec<(PathBuf, SystemTime)> = source_files
@@ -1735,17 +1855,50 @@ impl SyncEngine {
         entries.sort();
         let source_root = source_canonical.to_path_buf();
         tokio::task::spawn_blocking(move || {
+            let mut pairs =
+                find_proxy_pairs(entries.iter().map(|(path, _)| path.as_path()), &mapper);
+            entries.sort_by_key(|(path, _)| pairs.contains_key(path));
+            let mut unresolved: HashMap<PathBuf, PathBuf> = HashMap::new();
+            let originals: HashSet<PathBuf> =
+                pairs.values().map(|pair| pair.original.clone()).collect();
+            let mut original_timestamps = HashMap::new();
             let mut resolver = CollisionResolver::default();
-            let mut mapping = HashMap::with_capacity(entries.len());
+            let mut mapping: HashMap<PathBuf, PathBuf> = HashMap::with_capacity(entries.len());
             for (index, (relative, modified)) in entries.iter().enumerate() {
                 if index % 64 == 0 && cancel_token.as_ref().is_some_and(|t| t.is_cancelled()) {
                     anyhow::bail!("Operation cancelled while applying save rules");
                 }
-                let mapped = mapper.map(&source_root.join(relative), relative, Some(*modified));
-                let resolved = resolver.resolve(relative, mapped.target_relative);
+                // 프록시와 원본의 기록 시각이 조금 달라도 날짜 폴더와 이름이 갈라지지 않게 한다.
+                let original_timestamp = pairs
+                    .get(relative)
+                    .and_then(|pair| original_timestamps.get(&pair.original).copied());
+                let mapped = mapper.map_with_timestamp(
+                    &source_root.join(relative),
+                    relative,
+                    Some(*modified),
+                    original_timestamp,
+                );
+                if let (true, Some(timestamp)) = (originals.contains(relative), mapped.timestamp) {
+                    original_timestamps.insert(relative.clone(), timestamp);
+                }
+                let mut target = mapped.target_relative;
+                if let Some(pair) = pairs.get_mut(relative) {
+                    if let (Some(before), Some(after)) =
+                        (unresolved.get(&pair.original), mapping.get(&pair.original))
+                    {
+                        target = follow_original_suffix(target, pair, before, after);
+                    }
+                }
+                let resolved = resolver.resolve(relative, target.clone());
+                if resolved != target {
+                    unresolved.insert(relative.clone(), target);
+                }
                 mapping.insert(relative.clone(), resolved);
             }
-            Ok(mapping)
+            Ok(TargetMapping {
+                paths: mapping,
+                pairs,
+            })
         })
         .await
         .context("Save rule mapping task failed")?
@@ -2028,61 +2181,22 @@ impl SyncEngine {
         source: &Path,
         target: &Path,
         options: &SyncOptions,
-        mut on_progress: impl FnMut(u64),
+        on_progress: impl FnMut(u64),
     ) -> Result<()> {
-        use tokio::io::AsyncWriteExt; // Import for write_all
-
-        reject_symlink_destination_under_root(&self.target, target).await?;
-
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).await?;
-        }
-
-        reject_symlink_destination_under_root(&self.target, target).await?;
-
-        let mut source_file = fs::File::open(source).await?;
-        let mut target_options = fs::OpenOptions::new();
-        target_options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        target_options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
-        let mut target_file = target_options.open(target).await?;
-        let mut buffer = [0u8; 64 * 1024]; // 64KB chunks
-
-        loop {
-            let n = source_file.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            target_file.write_all(&buffer[..n]).await?;
-            on_progress(n as u64);
-        }
-        // 마지막 쓰기가 끝난 뒤에 반환한다. 이후의 수정 시각 설정·검증·복사 기록이
-        // 완성된 파일을 보게 한다.
-        target_file.flush().await?;
-        drop(target_file);
-
-        if options.preserve_permissions {
-            let meta = fs::metadata(source).await?;
-            let perms = meta.permissions();
-            fs::set_permissions(target, perms).await?;
-        }
-
-        if options.preserve_times {
-            let meta = fs::metadata(source).await?;
-            let modified = meta.modified()?;
-            filetime::set_file_mtime(target, filetime::FileTime::from_system_time(modified))?;
-        }
-
-        if options.verify_after_copy {
-            let source_hash = self.calculate_checksum(source).await?;
-            let target_hash = self.calculate_checksum(target).await?;
-
-            if source_hash != target_hash {
-                let _ = fs::remove_file(target).await;
-                anyhow::bail!("Verification failed: Checksum mismatch for {target:?}");
-            }
-        }
-
+        let copied = file_copy::copy_file_into_place(
+            &self.target,
+            source,
+            target,
+            file_copy::CopyIntoPlaceOptions {
+                preserve_permissions: options.preserve_permissions,
+                preserve_times: options.preserve_times,
+                verify: options.verify_after_copy,
+            },
+            on_progress,
+        )
+        .await?;
+        copied.permissions?;
+        copied.times?;
         Ok(())
     }
 }
@@ -3215,7 +3329,7 @@ mod tests {
         );
         assert_eq!(
             mapped[&PathBuf::from("PRIVATE/M4ROOT/SUB/C0001S03.MP4")],
-            PathBuf::from("Proxy/C0001S03.MP4")
+            PathBuf::from("Video/Proxy/C0001.MP4")
         );
         assert_eq!(
             mapped[&PathBuf::from("PRIVATE/M4ROOT/CLIP/C0001M01.XML")],
@@ -3293,6 +3407,43 @@ mod tests {
         Ok(())
     }
 
+    /// 프록시 정리(ADR-0043) 뒤 저장 규칙이 옛 구조이면 옮긴 프록시가 삭제 후보가 된다.
+    /// 화면과 문서의 안내가 이 동작을 전제로 한다.
+    #[tokio::test]
+    async fn reorganized_proxies_are_orphans_until_the_save_rule_matches() -> Result<()> {
+        let source_dir = TempDir::new()?;
+        let target_dir = TempDir::new()?;
+        for (root, file) in [
+            (source_dir.path(), "PRIVATE/M4ROOT/CLIP/C0001.MP4"),
+            (source_dir.path(), "PRIVATE/M4ROOT/SUB/C0001S03.MP4"),
+            (target_dir.path(), "Video/C0001.MP4"),
+            (target_dir.path(), "Video/Proxy/C0001.MP4"),
+        ] {
+            fs::create_dir_all(root.join(file).parent().unwrap()).await?;
+            fs::write(root.join(file), b"x").await?;
+        }
+        let engine = SyncEngine::new(
+            source_dir.path().to_path_buf(),
+            target_dir.path().to_path_buf(),
+        );
+        let current = by_type_template();
+        let mut old_layout = current.clone();
+        old_layout.rules[0].folder = "{category}".to_string();
+        old_layout.rules[0].file_name = "{name}.{ext}".to_string();
+
+        let with_old = engine
+            .find_orphan_files_with_cancel(&[], None, Some(&old_layout))
+            .await?;
+        assert!(with_old
+            .iter()
+            .any(|orphan| orphan.path == Path::new("Video/Proxy/C0001.MP4")));
+        let with_current = engine
+            .find_orphan_files_with_cancel(&[], None, Some(&current))
+            .await?;
+        assert!(with_current.is_empty(), "{with_current:?}");
+        Ok(())
+    }
+
     #[tokio::test]
     async fn save_rule_collisions_get_stable_suffixes() -> Result<()> {
         let source_dir = TempDir::new()?;
@@ -3326,6 +3477,185 @@ mod tests {
             .await?;
         let second = engine.dry_run(&options).await?;
         assert_eq!(second.files_to_copy, 0);
+        Ok(())
+    }
+
+    fn target_of(dry_run: &DryRunResult, source: &TempDir, path: &str) -> PathBuf {
+        let root = source.path().canonicalize().unwrap();
+        dry_run
+            .diffs
+            .iter()
+            .find(|diff| {
+                diff.path == Path::new(path)
+                    && diff.source_root.as_ref().is_none_or(|other| *other == root)
+            })
+            .map(|diff| diff.target_relative_path().to_path_buf())
+            .unwrap_or_else(|| panic!("{path} is not planned"))
+    }
+
+    #[tokio::test]
+    async fn proxies_follow_the_collision_suffix_of_their_original() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_file(source.path(), "A/M4ROOT/CLIP/C0001.MP4", b"a").await?;
+        write_file(source.path(), "B/M4ROOT/CLIP/C0001.MP4", b"bb").await?;
+        write_file(source.path(), "B/M4ROOT/SUB/C0001S03.MP4", b"px").await?;
+        let engine = engine_for(&source, &target);
+
+        let mut template = by_type_template();
+        let options = options_with_rule(template.clone());
+        let dry_run = engine.dry_run(&options).await?;
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/CLIP/C0001.MP4"),
+            Path::new("Video/C0001_2.MP4")
+        );
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/SUB/C0001S03.MP4"),
+            Path::new("Video/Proxy/C0001_2.MP4")
+        );
+        engine.sync_files(&options, |_| {}, |_| {}).await?;
+        assert_eq!(engine.dry_run(&options).await?.files_to_copy, 0);
+
+        template.rules[0].file_name = "{clip}_Proxy.{ext}".to_string();
+        let dry_run = engine.dry_run(&options_with_rule(template)).await?;
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/SUB/C0001S03.MP4"),
+            Path::new("Video/Proxy/C0001_2_Proxy.MP4")
+        );
+
+        // 클립 이름 뒤에 다른 글자가 있으면 원본의 접미사는 이름 끝에 붙는다.
+        let mut template = by_type_template();
+        template.rules[0].file_name = "{clip}_cam_Proxy.{ext}".to_string();
+        template.rules[1].file_name = "{name}_cam.{ext}".to_string();
+        let dry_run = engine.dry_run(&options_with_rule(template)).await?;
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/CLIP/C0001.MP4"),
+            Path::new("Video/C0001_cam_2.MP4")
+        );
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/SUB/C0001S03.MP4"),
+            Path::new("Video/Proxy/C0001_cam_2_Proxy.MP4")
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn multi_source_proxies_follow_their_original() -> Result<()> {
+        let slot_a = TempDir::new()?;
+        let slot_b = TempDir::new()?;
+        let slot_c = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_file(slot_a.path(), "M4ROOT/CLIP/C0001.MP4", b"card a").await?;
+        // c는 b의 사본이므로 원본과 프록시 모두 한 번만 복사한다.
+        for slot in [&slot_b, &slot_c] {
+            write_file(slot.path(), "M4ROOT/CLIP/C0001.MP4", b"card b!").await?;
+            write_file(slot.path(), "M4ROOT/SUB/C0001S03.MP4", b"proxy b").await?;
+        }
+        let engine = multi_source_engine(&[&slot_a, &slot_b, &slot_c], &target);
+        let options = options_with_rule(by_type_template());
+        let dry_run = engine.dry_run(&options).await?;
+        let mut targets: Vec<_> = dry_run
+            .diffs
+            .iter()
+            .map(|diff| diff.target_relative_path().to_path_buf())
+            .collect();
+        targets.sort();
+        assert_eq!(
+            targets,
+            vec![
+                PathBuf::from("Video/C0001.MP4"),
+                PathBuf::from("Video/C0001_b.MP4"),
+                PathBuf::from("Video/Proxy/C0001_b.MP4"),
+            ]
+        );
+        engine.sync_files(&options, |_| {}, |_| {}).await?;
+        assert_eq!(engine.dry_run(&options).await?.files_to_copy, 0);
+        let orphans = engine
+            .find_orphan_files_with_cancel(&[], None, Some(&by_type_template()))
+            .await?;
+        assert!(orphans.is_empty(), "{orphans:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn same_named_proxies_follow_their_original() -> Result<()> {
+        // 카메라별 배치: 프록시 폴더가 원본 폴더 안에 있거나, 옆에 있거나, 같은 폴더에 있다.
+        for (original, proxy) in [
+            ("A001.MOV", "Proxy/A001.MOV"),
+            ("CONTENTS/VIDEO/A001.MXF", "CONTENTS/PROXY/A001.MP4"),
+            ("DCIM/A001.MP4", "DCIM/A001.LRF"),
+        ] {
+            let slot_a = TempDir::new()?;
+            let slot_b = TempDir::new()?;
+            let target = TempDir::new()?;
+            write_file(slot_a.path(), original, b"card a").await?;
+            write_file(slot_b.path(), original, b"card b!").await?;
+            write_file(slot_b.path(), proxy, b"proxy b").await?;
+            let engine = multi_source_engine(&[&slot_a, &slot_b], &target);
+            let options = options_with_rule(by_type_template());
+            let dry_run = engine.dry_run(&options).await?;
+            let mut targets: Vec<_> = dry_run
+                .diffs
+                .iter()
+                .map(|diff| diff.target_relative_path().to_path_buf())
+                .collect();
+            targets.sort();
+            let extension = |path: &str| path.rsplit('.').next().unwrap().to_string();
+            let mut expected = vec![
+                PathBuf::from(format!("Video/A001.{}", extension(original))),
+                PathBuf::from(format!("Video/A001_b.{}", extension(original))),
+                PathBuf::from(format!("Video/Proxy/A001_b.{}", extension(proxy))),
+            ];
+            expected.sort();
+            assert_eq!(targets, expected, "{proxy}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn proxies_use_the_date_of_their_original() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let midnight = chrono::NaiveDate::from_ymd_opt(2026, 10, 23)
+            .and_then(|date| date.and_hms_opt(0, 0, 0))
+            .and_then(|time| time.and_local_timezone(chrono::Local).earliest())
+            .map(SystemTime::from)
+            .unwrap();
+        let second = std::time::Duration::from_secs(1);
+        for (path, modified) in [
+            ("M4ROOT/CLIP/C0001.MP4", midnight - second),
+            ("M4ROOT/SUB/C0001S03.MP4", midnight),
+            ("M4ROOT/SUB/C0002S03.MP4", midnight),
+        ] {
+            write_file(source.path(), path, b"clip").await?;
+            filetime::set_file_mtime(
+                source.path().join(path),
+                filetime::FileTime::from_system_time(modified),
+            )?;
+        }
+        let template = crate::save_rules::built_in_templates()
+            .into_iter()
+            .find(|template| template.id == crate::save_rules::PRESET_CAMERA_DATED_FILENAMES)
+            .unwrap();
+        let engine = engine_for(&source, &target);
+        let dry_run = engine.dry_run(&options_with_rule(template)).await?;
+        for (path, expected) in [
+            (
+                "M4ROOT/CLIP/C0001.MP4",
+                "2026-10-22/Video/20261022_235959_C0001.MP4",
+            ),
+            (
+                "M4ROOT/SUB/C0001S03.MP4",
+                "2026-10-22/Video/Proxy/20261022_235959_C0001.MP4",
+            ),
+            // 원본이 없으면 자기 시각을 쓴다.
+            (
+                "M4ROOT/SUB/C0002S03.MP4",
+                "2026-10-23/Video/Proxy/20261023_000000_C0002.MP4",
+            ),
+        ] {
+            assert_eq!(target_of(&dry_run, &source, path), Path::new(expected));
+        }
         Ok(())
     }
 
@@ -4514,11 +4844,11 @@ mod tests {
 
         assert_eq!(fs::read(target.path().join("a.txt")).await?, b"first");
         assert!(!target.path().join("c.txt").exists());
-        let partial_len = fs::metadata(target.path().join("b.bin")).await?.len();
         assert!(
-            partial_len < BIG as u64,
-            "interrupted file should be truncated, got {partial_len}"
+            !target.path().join("b.bin").exists(),
+            "a partial copy must never appear under the final name"
         );
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
 
         let copied = StdMutex::new(Vec::new());
         engine
@@ -4531,7 +4861,169 @@ mod tests {
         let copied = copied.into_inner().unwrap();
         assert!(copied.contains(&PathBuf::from("c.txt")));
         assert!(!copied.contains(&PathBuf::from("a.txt")));
+        assert!(copied.contains(&PathBuf::from("b.bin")));
+        assert_eq!(fs::read(target.path().join("b.bin")).await?.len(), BIG);
         assert_eq!(fs::read(target.path().join("c.txt")).await?, b"third");
+        Ok(())
+    }
+
+    fn partial_copies_in(root: &Path) -> Vec<PathBuf> {
+        WalkDir::new(root)
+            .into_iter()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".syncwatcher-partial-")
+            })
+            .map(|entry| entry.into_path())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn interrupted_overwrite_keeps_the_previous_target_intact() -> Result<()> {
+        const BIG: usize = 4 * 1024 * 1024;
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let new_bytes = vec![0x5Au8; BIG];
+        write_pinned(source.path(), "clip.bin", &new_bytes, AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "clip.bin", b"good backup", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+        let options = SyncOptions::default();
+        let plan = engine.compare_dirs(&options).await?;
+        assert_eq!(plan.files_modified, 1);
+
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        let outcome = tokio::select! {
+            biased;
+            _ = token.cancelled() => None,
+            result = engine.sync_files_from_dry_run(
+                &plan,
+                &options,
+                |progress| {
+                    if progress.bytes_copied_current_file >= 1024 * 1024 {
+                        cancel.cancel();
+                    }
+                },
+                |_| {},
+            ) => Some(result),
+        };
+        assert!(outcome.is_none(), "copy must be interrupted mid-file");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let target_file = target.path().join("clip.bin");
+        assert_eq!(fs::read(&target_file).await?, b"good backup");
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME);
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
+
+        run_sync(&engine, &options).await?;
+        assert!(fs::read(&target_file).await? == new_bytes);
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME + 100);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn failed_verification_keeps_the_previous_target_intact() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.bin", &[1u8; 1000], AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "a.bin", b"good backup", AUDIT_OLD_MTIME).await?;
+        let source_file = source.path().join("a.bin");
+        let target_file = target.path().join("a.bin");
+        let options = SyncOptions {
+            verify_after_copy: true,
+            ..SyncOptions::default()
+        };
+
+        // 첫 조각을 읽은 뒤 소스 내용을 바꿔, 검증 때 읽는 소스가 복사한 내용과 다르게 한다.
+        let error = engine_for(&source, &target)
+            .copy_file_chunked(&source_file, &target_file, &options, |_| {
+                std::fs::write(&source_file, [2u8; 1000]).unwrap();
+            })
+            .await
+            .expect_err("changed source must fail verification");
+        assert!(error.to_string().contains("Verification failed"));
+        assert_eq!(fs::read(&target_file).await?, b"good backup");
+        assert_eq!(partial_copies_in(target.path()), Vec::<PathBuf>::new());
+        Ok(())
+    }
+
+    /// 강제 종료나 분리로 남은 임시 파일은 다음 작업의 소스로 번지지 않고, 정리 목록에는 보인다.
+    #[tokio::test]
+    async fn leftover_partial_copy_is_not_copied_but_is_listed_as_orphan() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        let leftover = "album/.syncwatcher-partial-Ab12Cd";
+        write_pinned(source.path(), "album/a.jpg", b"a", AUDIT_OLD_MTIME).await?;
+        write_pinned(source.path(), leftover, b"half", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), leftover, b"half", AUDIT_OLD_MTIME).await?;
+        let engine = engine_for(&source, &target);
+
+        let plan = engine.compare_dirs(&SyncOptions::default()).await?;
+        let planned: Vec<_> = plan.diffs.iter().map(|diff| diff.path.clone()).collect();
+        assert_eq!(planned, vec![PathBuf::from("album/a.jpg")]);
+
+        let orphans = engine.find_orphan_files(&[]).await?;
+        let orphans: Vec<_> = orphans.into_iter().map(|orphan| orphan.path).collect();
+        assert_eq!(orphans, vec![PathBuf::from(leftover)]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn overwrite_keeps_finder_metadata_of_the_target() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "a.jpg", b"new", AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(target.path(), "a.jpg", b"old", AUDIT_OLD_MTIME).await?;
+        let target_file = target.path().join("a.jpg");
+        let name = "dev.studiojin.test-tag";
+        let status = std::process::Command::new("/usr/bin/xattr")
+            .args(["-w", name, "blue"])
+            .arg(&target_file)
+            .status()?;
+        assert!(status.success());
+
+        let result = run_sync(&engine_for(&source, &target), &SyncOptions::default()).await?;
+        assert_eq!(result.files_copied, 1);
+        assert_eq!(fs::read(&target_file).await?, b"new");
+        assert_eq!(mtime_secs(&target_file)?, AUDIT_OLD_MTIME + 100);
+        let output = std::process::Command::new("/usr/bin/xattr")
+            .args(["-p", name])
+            .arg(&target_file)
+            .output()?;
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "blue");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn copy_without_preserving_permissions_keeps_ordinary_modes() -> Result<()> {
+        let source = TempDir::new()?;
+        let target = TempDir::new()?;
+        write_pinned(source.path(), "old.txt", b"new", AUDIT_OLD_MTIME + 100).await?;
+        write_pinned(source.path(), "new.txt", b"new", AUDIT_OLD_MTIME).await?;
+        write_pinned(target.path(), "old.txt", b"old", AUDIT_OLD_MTIME).await?;
+        let mode = |name: &str| -> Result<u32> {
+            Ok(std::fs::metadata(target.path().join(name))?
+                .permissions()
+                .mode()
+                & 0o777)
+        };
+        std::fs::set_permissions(
+            target.path().join("old.txt"),
+            std::fs::Permissions::from_mode(0o640),
+        )?;
+        let plain = target.path().join("plain.txt");
+        std::fs::write(&plain, b"x")?;
+        let options = SyncOptions {
+            preserve_permissions: false,
+            ..SyncOptions::default()
+        };
+
+        run_sync(&engine_for(&source, &target), &options).await?;
+        assert_eq!(mode("old.txt")?, 0o640);
+        assert_eq!(mode("new.txt")?, mode("plain.txt")?);
         Ok(())
     }
 
@@ -4560,9 +5052,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: an interrupted copy leaves a truncated target with a fresh mtime; the next run \
-                reports it as a target-newer conflict instead of re-copying it (copy_file_chunked \
-                writes in place, no temp file + rename)"]
     async fn interrupted_copy_is_recopied_on_next_run() -> Result<()> {
         const BIG: usize = 4 * 1024 * 1024;
         let source = TempDir::new()?;
@@ -4830,8 +5319,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "BUG: preserve_permissions copies a read-only (0o444) mode to the target, so the \
-                next update of that file fails with 'Permission denied' when opening the target"]
     async fn read_only_source_file_can_be_updated_on_later_sync() -> Result<()> {
         let source = TempDir::new()?;
         let target = TempDir::new()?;

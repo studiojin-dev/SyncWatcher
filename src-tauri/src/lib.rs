@@ -15,6 +15,7 @@ pub mod mcp_jobs;
 pub mod mcp_stdio;
 pub mod network_mount;
 pub mod path_validation;
+pub mod proxy_layout;
 pub mod recurring;
 pub mod save_rules;
 pub mod security_scoped;
@@ -44,6 +45,7 @@ use tokio::sync::{Mutex, Notify, RwLock};
 use tokio_util::sync::CancellationToken;
 
 use sync_engine::{
+    file_copy::{copy_file_into_place, CopyIntoPlaceOptions},
     types::{
         DeleteOrphanResult, DryRunPhase, DryRunProgress, DryRunSummary, FileDiff, OrphanFile,
         SyncFileEntry, SyncProgressPhase, SyncResult, TargetNewerConflictCandidate,
@@ -2517,43 +2519,22 @@ async fn copy_file_preserve_under_root(
     target_root: &Path,
     target: &Path,
 ) -> Result<(), String> {
-    reject_symlink_destination_under_root(target_root, target).await?;
-
-    if let Some(parent) = target.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|e| format!("Failed to create parent directory: {e}"))?;
-    }
-
-    reject_symlink_destination_under_root(target_root, target).await?;
-
-    let mut source_file = tokio::fs::File::open(source)
-        .await
-        .map_err(|e| format!("Failed to open source file: {e}"))?;
-    let mut target_options = tokio::fs::OpenOptions::new();
-    target_options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    target_options.custom_flags(nix::fcntl::OFlag::O_NOFOLLOW.bits());
-    let mut target_file = target_options
-        .open(target)
-        .await
-        .map_err(|e| format!("Failed to open target file: {e}"))?;
-    tokio::io::copy(&mut source_file, &mut target_file)
-        .await
-        .map_err(|e| format!("Failed to copy file: {e}"))?;
-
-    let meta = tokio::fs::metadata(source)
-        .await
-        .map_err(|e| format!("Failed to read source metadata: {e}"))?;
-    tokio::fs::set_permissions(target, meta.permissions())
-        .await
-        .map_err(|e| format!("Failed to preserve permissions: {e}"))?;
-
-    if let Ok(modified) = meta.modified() {
-        let _ = filetime::set_file_mtime(target, filetime::FileTime::from_system_time(modified));
-    }
-
-    Ok(())
+    let copied = copy_file_into_place(
+        target_root,
+        source,
+        target,
+        CopyIntoPlaceOptions {
+            preserve_permissions: true,
+            preserve_times: true,
+            verify: false,
+        },
+        |_| {},
+    )
+    .await
+    .map_err(|e| format!("Failed to copy file: {e:#}"))?;
+    copied
+        .permissions
+        .map_err(|e| format!("Failed to preserve permissions: {e}"))
 }
 
 fn preview_kind_for_path(path: &str) -> &'static str {
@@ -7547,6 +7528,60 @@ async fn preview_save_rule_template(
     save_rules::preview_template(&template)
 }
 
+fn validate_proxy_layout_root(root: &str) -> Result<PathBuf, String> {
+    input_validation::validate_path_argument(root).map_err(|e| e.to_string())?;
+    let root = PathBuf::from(root);
+    if !root.is_absolute() {
+        return Err("Folder path must be absolute".to_string());
+    }
+    Ok(root)
+}
+
+/// 선택한 폴더의 하위까지 훑어 프록시 이동 계획을 만든다. 파일은 바꾸지 않는다 (ADR-0043).
+#[tauri::command]
+async fn preview_proxy_layout(
+    root: String,
+    naming: proxy_layout::ProxyNaming,
+) -> Result<proxy_layout::ProxyLayoutPlan, String> {
+    let root = validate_proxy_layout_root(&root)?;
+    tokio::task::spawn_blocking(move || proxy_layout::plan(&root, naming))
+        .await
+        .map_err(|e| format!("Proxy scan failed: {e}"))?
+}
+
+/// 미리보기에서 확인한 이동만 실행한다 (ADR-0043).
+#[tauri::command]
+async fn apply_proxy_layout(
+    root: String,
+    naming: proxy_layout::ProxyNaming,
+    moves: Vec<proxy_layout::ProxyMove>,
+    state: tauri::State<'_, AppState>,
+) -> Result<proxy_layout::ProxyLayoutResult, String> {
+    let root = validate_proxy_layout_root(&root)?;
+    if !state.active_task_operations.read().await.is_empty() {
+        return Err("PROXY_LAYOUT_SYNC_ACTIVE".to_string());
+    }
+    let result = tokio::task::spawn_blocking(move || proxy_layout::apply(&root, naming, &moves))
+        .await
+        .map_err(|e| format!("Proxy move failed: {e}"))??;
+    state.log_manager.log_with_category(
+        if result.failures.is_empty() {
+            "info"
+        } else {
+            "warning"
+        },
+        &format!(
+            "Proxy layout applied: moved={}, changed_since_preview={}, failures={}",
+            result.moved,
+            result.changed_since_preview,
+            result.failures.len()
+        ),
+        None,
+        LogCategory::Other,
+    );
+    Ok(result)
+}
+
 #[tauri::command]
 async fn reset_exclusion_sets(
     app: tauri::AppHandle,
@@ -11271,6 +11306,8 @@ pub fn run() {
             delete_save_rule_template,
             reset_save_rule_templates,
             preview_save_rule_template,
+            preview_proxy_layout,
+            apply_proxy_layout,
             list_exclusion_sets,
             create_exclusion_set,
             update_exclusion_set,

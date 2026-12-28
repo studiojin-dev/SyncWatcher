@@ -11,9 +11,42 @@
       "swift-bridge"
     ],
     "status": "Accepted",
-    "date": "2026-12-26",
-    "tldr": "The Mac App Store build asks once per install for the user's age range where California law appears to require it, discards the value, and never blocks the app on the answer. The GitHub build does not ask because it has no Declared Age Range entitlement.",
+    "date": "2026-12-28",
+    "tldr": "The Mac App Store build asks once per install for the user's age range only when macOS says the request is required, discards the value, and never blocks the app on the answer. The GitHub build does not ask because it has no Declared Age Range entitlement.",
     "path": "docs/adr/ADR-20261226-0043-AGE-age-range-request-in-app-store-channel.md"
+  },
+  {
+    "id": "ADR-20261226-0044-ATC",
+    "title": "Write copies to a temporary file, then replace the target",
+    "tags": [
+      "sync-engine",
+      "conflict-review",
+      "copy",
+      "cancellation",
+      "safety",
+      "macos"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-26",
+    "tldr": "Every copy into a target is written to a temporary file in the same folder and renamed to its final name only when it is complete, so a cancelled or failed copy leaves the previous target file untouched and no partial file under the final name.",
+    "path": "docs/adr/ADR-20261226-0044-ATC-write-copies-to-a-temporary-file-then-replace.md"
+  },
+  {
+    "id": "ADR-20261226-0043-PRX",
+    "title": "Editor-ready proxy layout and folder reorganization",
+    "tags": [
+      "sync-task",
+      "save-rules",
+      "camera",
+      "proxy",
+      "file-operations",
+      "safety",
+      "macos"
+    ],
+    "status": "Accepted",
+    "date": "2026-12-26",
+    "tldr": "Store proxies as `Video/Proxy/<original name>` through a new `{clip}` token, and add a previewed, move-only tool that converts existing folders recursively.",
+    "path": "docs/adr/ADR-20261226-0043-PRX-editor-ready-proxy-layout.md"
   },
   {
     "id": "ADR-20261223-0042-OLK",

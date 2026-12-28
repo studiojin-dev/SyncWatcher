@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use chrono::{Datelike, NaiveDateTime, Timelike};
 
+use super::classify::strip_sony_proxy_suffix;
 use super::metadata::MediaMetadata;
 use super::types::{DateSource, MediaCategory, SaveRule};
 
@@ -23,6 +24,7 @@ pub enum Token {
     Time,
     DateTime,
     Name,
+    Clip,
     Ext,
     ExtUpper,
     ExtLower,
@@ -41,7 +43,7 @@ pub enum Token {
 }
 
 impl Token {
-    pub const ALL: [(&'static str, Token); 26] = [
+    pub const ALL: [(&'static str, Token); 27] = [
         ("yyyy", Token::Year4),
         ("yy", Token::Year2),
         ("MM", Token::Month),
@@ -53,6 +55,7 @@ impl Token {
         ("time", Token::Time),
         ("datetime", Token::DateTime),
         ("name", Token::Name),
+        ("clip", Token::Clip),
         ("ext", Token::Ext),
         ("EXT", Token::ExtUpper),
         ("ext_lower", Token::ExtLower),
@@ -295,6 +298,15 @@ fn render_token(token: Token, input: &RenderInput<'_>) -> String {
             .and_then(|value| value.to_str())
             .unwrap_or_default()
             .to_string(),
+        // 프록시를 원본 클립과 같은 이름으로 저장하기 위한 토큰. 프록시가 아니면 {name}과 같다.
+        Token::Clip => {
+            let stem = render_token(Token::Name, input);
+            if input.category == MediaCategory::Proxy {
+                strip_sony_proxy_suffix(&stem).unwrap_or(&stem).to_string()
+            } else {
+                stem
+            }
+        }
         Token::Ext => original_extension(input.relative_path),
         Token::ExtUpper => original_extension(input.relative_path).to_ascii_uppercase(),
         Token::ExtLower => original_extension(input.relative_path).to_ascii_lowercase(),

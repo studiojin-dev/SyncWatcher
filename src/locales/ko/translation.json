@@ -28,6 +28,7 @@
       "dashboard": "볼륨",
       "syncTasks": "동기화 작업",
       "recurringSchedules": "정기 실행",
+      "proxyLayout": "프록시 정리",
       "activityLog": "활동 로그",
       "settings": "설정",
       "help": "도움말",
@@ -767,7 +768,7 @@
       "addRule": "규칙 추가",
       "unmatchedHint": "어느 규칙에도 맞지 않는 파일은 원본 상대 경로를 그대로 유지합니다.",
       "tokensTitle": "토큰",
-      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 날짜/시각 · {name} 원본 파일명(확장자 제외) · {ext}/{EXT}/{ext_lower} 확장자 · {folder} 원본 폴더명 · {path} 원본 하위 경로 · {category} 위의 폴더 이름 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} EXIF 값. 값이 없으면 비워지고, 원본 확장자는 항상 유지됩니다.",
+      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 날짜/시각 · {name} 원본 파일명(확장자 제외) · {clip} 원본 클립 이름(프록시에서 Sony S03 제거) · {ext}/{EXT}/{ext_lower} 확장자 · {folder} 원본 폴더명 · {path} 원본 하위 경로 · {category} 위의 폴더 이름 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} EXIF 값. 값이 없으면 비워지고, 원본 확장자는 항상 유지됩니다.",
       "metadataCoverage": "촬영 시각과 카메라 정보는 JPEG, HEIF/HEIC, TIFF 계열 RAW(ARW, NEF, CR2, DNG, ORF, RW2, RAF…)에서 읽습니다. MP4/MOV는 Sony XML 사이드카 또는 파일 헤더를 사용합니다. 그 외 형식(CR3, MXF, AVI…)은 파일 수정 시각을 씁니다.",
       "tokensDateHelp": "{date} = {yyyy}-{MM}-{dd}, {time} = {HH}{mm}{ss}, {datetime} = {yyyy}{MM}{dd}_{HH}{mm}{ss}. 날짜 토큰은 시스템 언어와 관계없이 항상 연도가 먼저 오는 ISO 순서로 고정되어, 언어를 바꿔도 타깃 경로가 달라지지 않습니다. 지역별 순서가 필요하면 {dd}-{MM}-{yyyy}, {MM}-{dd}-{yyyy}처럼 토큰을 직접 조합하세요. 단, Finder에서 날짜순으로 정렬되는 것은 연도가 먼저 오는 폴더명만입니다.",
       "folderTemplatePlaceholder": "{yyyy}-{MM}-{dd}/{category} 또는 {dd}-{MM}-{yyyy}/{category}",
@@ -812,6 +813,41 @@
       "syntaxOnePerLine": "한 줄에 패턴 하나",
       "syntaxLimits": "최대 300개 패턴, 패턴당 255자",
       "addSet": "제외 세트 추가"
+    },
+    "proxyLayout": {
+      "title": "프록시 폴더 정리",
+      "description": "폴더를 고르면 하위 폴더까지 모두 훑어 프록시를 찾고, 편집 앱이 찾는 위치로 옮깁니다. 원본 클립 옆의 Proxy 폴더에 원본 이름을 따라 저장합니다.",
+      "namingLabel": "프록시 파일명",
+      "naming": {
+        "sameName": "원본과 같은 이름 (DaVinci Resolve, Final Cut Pro)",
+        "proxySuffix": "원본 이름 + _Proxy (Premiere Pro)"
+      },
+      "chooseFolder": "폴더 선택",
+      "rescan": "다시 검색",
+      "scopeNote": "하위 폴더도 포함합니다. 원본 클립은 옮기거나 이름을 바꾸지 않습니다. 카메라 카드 폴더(M4ROOT, DCIM)와 앱 라이브러리는 그대로 둡니다.",
+      "scanning": "폴더를 검색하는 중…",
+      "applying": "프록시를 옮기는 중…",
+      "movesTitle": "옮길 프록시: {{count}}개",
+      "nothingToMove": "옮길 프록시가 없습니다.",
+      "alreadyOrganized": "이미 정리됨: {{count}}개",
+      "apply": "프록시 {{count}}개 옮기기",
+      "moreRows": "{{count}}개 더 있음",
+      "skippedTitle": "그대로 둔 항목: {{count}}개",
+      "failuresTitle": "옮기지 못한 항목: {{count}}개",
+      "confirmTitle": "프록시를 옮길까요?",
+      "confirmMessage": "프록시 {{count}}개를 옮기고 이름을 바꿉니다. 자동으로 되돌릴 수 없습니다. 이 폴더가 동기화 작업의 타깃이라면 저장 규칙을 먼저 같은 구조로 바꾸세요. 그러지 않으면 옮긴 프록시가 삭제 후보로 나오고 이전 위치에 다시 복사될 수 있습니다. 이 폴더를 미러링하는 곳에는 다시 복사됩니다.",
+      "confirmApply": "옮기기",
+      "done": "프록시 {{moved}}개를 옮겼습니다.",
+      "donePartial": "프록시 {{moved}}개를 옮겼습니다. {{notMoved}}개는 옮기지 못했습니다.",
+      "syncActive": "동기화 작업이 실행 중입니다. 끝난 뒤 다시 시도하세요.",
+      "reason": {
+        "noOriginal": "이름이 맞는 원본 클립을 찾지 못했습니다.",
+        "ambiguousOriginal": "맞는 원본 클립이 여러 개입니다.",
+        "captureTimeMismatch": "이름은 같지만 원본과 촬영 시각이 다릅니다.",
+        "targetExists": "같은 이름의 파일이 이미 있습니다.",
+        "cameraCard": "카메라 카드 폴더라 구조를 유지합니다.",
+        "unreadable": "읽을 수 없는 항목입니다."
+      }
     },
     "errorBoundary": {
       "title": "문제가 발생했습니다",

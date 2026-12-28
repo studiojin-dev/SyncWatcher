@@ -124,6 +124,7 @@ struct CompiledRule {
     folder: String,
     file_name: String,
     needs_capture_metadata: bool,
+    names_by_clip: bool,
 }
 
 impl CompiledRule {
@@ -146,6 +147,8 @@ pub struct SaveRuleMapper {
 pub struct MappedPath {
     pub target_relative: PathBuf,
     pub category: MediaCategory,
+    /// 날짜 토큰에 쓸 시각. 촬영 시각을 써야 하는데 이 규칙에서는 읽지 않았으면 `None`.
+    pub timestamp: Option<NaiveDateTime>,
 }
 
 impl SaveRuleMapper {
@@ -163,6 +166,7 @@ impl SaveRuleMapper {
                     template.date_source,
                     rule,
                 ),
+                names_by_clip: template::tokens_in(&rule.file_name).contains(&template::Token::Clip),
             })
             .collect();
         Ok(Self {
@@ -181,6 +185,17 @@ impl SaveRuleMapper {
         relative: &Path,
         modified: Option<SystemTime>,
     ) -> MappedPath {
+        self.map_with_timestamp(source_path, relative, modified, None)
+    }
+
+    /// `timestamp`가 있으면 파일 자신의 시각 대신 쓴다. 프록시를 원본과 같은 날짜로 저장할 때 쓴다 (ADR-0043).
+    pub fn map_with_timestamp(
+        &self,
+        source_path: &Path,
+        relative: &Path,
+        modified: Option<SystemTime>,
+        timestamp: Option<NaiveDateTime>,
+    ) -> MappedPath {
         let category = classify(relative);
         let extension = classify::lowercase_extension(relative);
         let Some(rule) = self
@@ -191,6 +206,7 @@ impl SaveRuleMapper {
             return MappedPath {
                 target_relative: relative.to_path_buf(),
                 category,
+                timestamp: None,
             };
         };
 
@@ -200,7 +216,11 @@ impl SaveRuleMapper {
             MediaMetadata::default()
         };
         let modified_naive = modified.and_then(metadata::system_time_to_local_naive);
-        let timestamp = self.resolve_timestamp(&metadata, modified_naive);
+        let timestamp =
+            timestamp.unwrap_or_else(|| self.resolve_timestamp(&metadata, modified_naive));
+        let known_timestamp = (rule.needs_capture_metadata
+            || self.date_source == DateSource::Modified)
+            .then_some(timestamp);
 
         let input = template::RenderInput {
             relative_path: relative,
@@ -221,12 +241,35 @@ impl SaveRuleMapper {
             return MappedPath {
                 target_relative: relative.to_path_buf(),
                 category,
+                timestamp: known_timestamp,
             };
         }
         MappedPath {
             target_relative,
             category,
+            timestamp: known_timestamp,
         }
+    }
+
+    /// `{clip}`으로 원본과 같은 이름을 받는 프록시이면 그 원본 클립 이름.
+    /// 원본에 충돌 접미사가 붙으면 프록시도 따라가야 하므로 엔진이 짝을 찾을 때 쓴다 (ADR-0043).
+    pub fn proxy_clip_name<'a>(&self, relative: &'a Path) -> Option<&'a str> {
+        let category = classify(relative);
+        if category != MediaCategory::Proxy {
+            return None;
+        }
+        let extension = classify::lowercase_extension(relative);
+        self.rules
+            .iter()
+            .find(|rule| rule.matches(category, &extension))
+            .filter(|rule| rule.names_by_clip)?;
+        let stem = relative.file_stem()?.to_str()?;
+        // SUB에서 접미사가 없는 이름은 보조 카메라의 원본일 수 있다.
+        let in_sub = relative
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name.eq_ignore_ascii_case("SUB"));
+        classify::strip_sony_proxy_suffix(stem).or((!in_sub).then_some(stem))
     }
 
     fn resolve_timestamp(
@@ -316,8 +359,9 @@ fn camera_rules(folder_prefix: &str, file_name: &str) -> Vec<SaveRule> {
         SaveRule {
             categories: vec![MediaCategory::Proxy],
             extensions: Vec::new(),
-            folder: folder("{category}"),
-            file_name: file_name.to_string(),
+            // 편집기가 프록시를 찾는 위치와 이름: 원본 폴더 안의 Proxy, 원본과 같은 이름 (ADR-0043).
+            folder: folder("Video/{category}"),
+            file_name: file_name.replace("{name}", "{clip}"),
         },
         SaveRule {
             categories: vec![MediaCategory::Video],
@@ -534,7 +578,7 @@ mod tests {
         let preview = preview_template(&by_date_type).unwrap();
         assert_eq!(preview[0].target_path, "2026-10-22/RAW/DSC00001.ARW");
         assert_eq!(preview[3].target_path, "2026-10-22/Video/C0001.MP4");
-        assert_eq!(preview[4].target_path, "2026-10-22/Proxy/C0001S03.MP4");
+        assert_eq!(preview[4].target_path, "2026-10-22/Video/Proxy/C0001.MP4");
         assert_eq!(preview[5].target_path, "2026-10-22/Metadata/C0001M01.XML");
         assert_eq!(
             preview[6].target_path,
@@ -550,6 +594,36 @@ mod tests {
             preview[0].target_path,
             "2026-10-22/RAW/20261022_140355_DSC00001.ARW"
         );
+        // 편집기가 짝을 찾도록 프록시는 원본과 같은 이름으로 원본 폴더의 Proxy에 들어간다 (ADR-0043).
+        assert_eq!(
+            preview[3].target_path,
+            "2026-10-22/Video/20261022_140355_C0001.MP4"
+        );
+        assert_eq!(
+            preview[4].target_path,
+            "2026-10-22/Video/Proxy/20261022_140355_C0001.MP4"
+        );
+    }
+
+    #[test]
+    fn clip_token_drops_the_sony_suffix_from_proxies_only() {
+        let template = template_with_rules(vec![SaveRule {
+            file_name: "{clip}_Proxy.{ext}".to_string(),
+            ..SaveRule::default()
+        }]);
+        let mapper = SaveRuleMapper::new(&template).unwrap();
+        for (source, expected) in [
+            ("PRIVATE/M4ROOT/SUB/C0001S03.MP4", "C0001_Proxy.MP4"),
+            ("C0001s03.mp4", "C0001_Proxy.mp4"),
+            ("Proxy/A001.MOV", "A001_Proxy.MOV"),
+            ("DCIM/DJI_0001.LRF", "DJI_0001_Proxy.LRF"),
+            ("CLIP/C0001.MP4", "C0001_Proxy.MP4"),
+            ("DCIM/DSC0S03.JPG", "DSC0S03_Proxy.JPG"),
+            ("SUB/S03.MP4", "S03_Proxy.MP4"),
+        ] {
+            let mapped = mapper.map(&Path::new("/x").join(source), Path::new(source), None);
+            assert_eq!(mapped.target_relative, PathBuf::from(expected), "{source}");
+        }
     }
 
     #[test]

@@ -400,7 +400,7 @@ function TemplateForm({ draft, onChange, onSave, onCancel, saving, preview, prev
                 <p>
                     {t('saveRules.tokensHelp', {
                         defaultValue:
-                            '{yyyy}{MM}{dd} {HH}{mm}{ss} date/time · {name} original stem · {ext}/{EXT}/{ext_lower} extension · {folder} source folder · {path} source sub-path · {category} folder name above · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} from EXIF. Missing values render empty; the original extension is kept.',
+                            '{yyyy}{MM}{dd} {HH}{mm}{ss} date/time · {name} original stem · {clip} original clip name (drops Sony S03 from proxies) · {ext}/{EXT}/{ext_lower} extension · {folder} source folder · {path} source sub-path · {category} folder name above · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} from EXIF. Missing values render empty; the original extension is kept.',
                     })}
                 </p>
                 <p className="mt-1">

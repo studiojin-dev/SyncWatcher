@@ -28,6 +28,7 @@
       "dashboard": "ボリューム",
       "syncTasks": "同期タスク",
       "recurringSchedules": "定期実行",
+      "proxyLayout": "プロキシ整理",
       "activityLog": "アクティビティログ",
       "settings": "設定",
       "help": "ヘルプ",
@@ -758,7 +759,7 @@
       "addRule": "ルールを追加",
       "unmatchedHint": "どのルールにも一致しないファイルは元の相対パスを維持します。",
       "tokensTitle": "トークン",
-      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 日付/時刻 · {name} 元のファイル名（拡張子なし） · {ext}/{EXT}/{ext_lower} 拡張子 · {folder} 元のフォルダー名 · {path} 元のサブパス · {category} 上記のフォルダー名 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} EXIF 値。値がない場合は空になり、元の拡張子は常に維持されます。",
+      "tokensHelp": "{yyyy}{MM}{dd} {HH}{mm}{ss} 日付/時刻 · {name} 元のファイル名（拡張子なし） · {clip} 元のクリップ名（プロキシから Sony の S03 を除去） · {ext}/{EXT}/{ext_lower} 拡張子 · {folder} 元のフォルダー名 · {path} 元のサブパス · {category} 上記のフォルダー名 · {camera}/{make}/{model}/{serial}/{iso}/{fnumber}/{aperture}/{shutter}/{focal} EXIF 値。値がない場合は空になり、元の拡張子は常に維持されます。",
       "metadataCoverage": "撮影時刻とカメラ情報は JPEG、HEIF/HEIC、TIFF 系 RAW（ARW、NEF、CR2、DNG、ORF、RW2、RAF…）から読み取ります。MP4/MOV は Sony の XML サイドカーまたはファイルヘッダーを使います。その他の形式（CR3、MXF、AVI…）はファイル更新日時を使います。",
       "tokensDateHelp": "{date} = {yyyy}-{MM}-{dd}、{time} = {HH}{mm}{ss}、{datetime} = {yyyy}{MM}{dd}_{HH}{mm}{ss}。日付トークンはシステム言語に関係なく常に年が先頭の ISO 順で固定されるため、言語を切り替えても保存先パスは変わりません。地域別の順序が必要な場合は {dd}-{MM}-{yyyy} や {MM}-{dd}-{yyyy} のようにトークンを組み合わせてください。なお、Finder で日付順に並ぶのは年が先頭のフォルダー名だけです。",
       "folderTemplatePlaceholder": "{yyyy}-{MM}-{dd}/{category} または {dd}-{MM}-{yyyy}/{category}",
@@ -803,6 +804,41 @@
       "syntaxOnePerLine": "1 行に 1 パターン",
       "syntaxLimits": "最大 300 パターン、各 255 文字まで",
       "addSet": "除外セットを追加"
+    },
+    "proxyLayout": {
+      "title": "プロキシフォルダーの整理",
+      "description": "フォルダーを選ぶと、サブフォルダーまですべて検索してプロキシを見つけ、編集アプリが探す場所へ移動します。元のクリップの隣の Proxy フォルダーに、元の名前に合わせて保存します。",
+      "namingLabel": "プロキシのファイル名",
+      "naming": {
+        "sameName": "元のクリップと同じ名前（DaVinci Resolve、Final Cut Pro）",
+        "proxySuffix": "元の名前 + _Proxy（Premiere Pro）"
+      },
+      "chooseFolder": "フォルダーを選択",
+      "rescan": "再検索",
+      "scopeNote": "サブフォルダーも対象です。元のクリップは移動も名前変更もしません。カメラカードのフォルダー（M4ROOT、DCIM）とアプリのライブラリはそのまま残します。",
+      "scanning": "フォルダーを検索中…",
+      "applying": "プロキシを移動中…",
+      "movesTitle": "移動するプロキシ: {{count}} 件",
+      "nothingToMove": "移動するプロキシはありません。",
+      "alreadyOrganized": "整理済み: {{count}} 件",
+      "apply": "プロキシ {{count}} 件を移動",
+      "moreRows": "ほか {{count}} 件",
+      "skippedTitle": "そのまま残した項目: {{count}} 件",
+      "failuresTitle": "移動できなかった項目: {{count}} 件",
+      "confirmTitle": "プロキシを移動しますか？",
+      "confirmMessage": "プロキシ {{count}} 件を移動し、名前を変更します。自動では元に戻せません。このフォルダーが同期タスクのターゲットの場合は、先に保存ルールを同じ構造に変更してください。変更しないと、移動したプロキシが削除候補に表示され、以前の場所に再びコピーされることがあります。このフォルダーのミラー先には再びコピーされます。",
+      "confirmApply": "移動",
+      "done": "プロキシ {{moved}} 件を移動しました。",
+      "donePartial": "プロキシ {{moved}} 件を移動しました。{{notMoved}} 件は移動できませんでした。",
+      "syncActive": "同期タスクが実行中です。完了してからもう一度お試しください。",
+      "reason": {
+        "noOriginal": "名前が一致する元のクリップが見つかりません。",
+        "ambiguousOriginal": "一致する元のクリップが複数あります。",
+        "captureTimeMismatch": "名前は一致しますが、撮影時刻が元のクリップと異なります。",
+        "targetExists": "同じ名前のファイルがすでにあります。",
+        "cameraCard": "カメラカードのフォルダーのため、構造を維持します。",
+        "unreadable": "この項目を読み取れませんでした。"
+      }
     },
     "errorBoundary": {
       "title": "問題が発生しました",
