@@ -73,6 +73,17 @@ Choose a folder in **Proxy Folders** in the sidebar to find proxies that are alr
 - Camera card structures (`M4ROOT`, `XDROOT`, `DCIM`, Panasonic P2 `CONTENTS`), app libraries, symbolic links and `.LRV`/`.LRF` files are not touched.
 - Nothing is moved while a sync is running. If the folder is a task's Target, change its save rule to the same layout **first**. Otherwise the moved proxies appear as deletion candidates, and the next sync can copy them to the old location again. If the folder is mirrored elsewhere, the proxies are copied there again at the new location and the old copies remain as deletion candidates.
 
+### Link Proxies in Final Cut Pro
+
+Final Cut Pro does not link proxies automatically, even when the `Proxy` folder is beside the originals. Organize the proxies with the **same name as the original**, then link them yourself.
+
+1. Import only the original clips, not the `Proxy` folder.
+2. Select all the clips to link in the browser and choose `File` > `Relink Files` > `Proxy Media`.
+3. Click `Locate All` and select a parent folder that contains both the originals and the proxies.
+4. Check the number of matched files and click `Relink Files`. This cannot be undone.
+
+Once linked, the mark beside `Proxy` in the clip's Info inspector turns green. Checked in Final Cut Pro 13.0.1 with Sony a7 V clips.
+
 ## Skip Media Already Copied
 
 Turn on **Don't copy media again once copied** in the task editor when you cull, rename or move photos in the Target and do not want them back on the next sync.
