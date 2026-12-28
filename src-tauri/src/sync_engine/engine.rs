@@ -1,4 +1,5 @@
 use crate::copy_history::{self, CopyHistoryLedger};
+use crate::save_rules::classify::PROXY_DIR_NAMES;
 use crate::save_rules::{
     classify, CollisionResolver, MediaCategory, SaveRuleMapper, SaveRuleTemplateRecord,
 };
@@ -74,7 +75,8 @@ struct TargetMapping {
     pairs: HashMap<PathBuf, ProxyPair>,
 }
 
-/// 같은 폴더나 옆의 `CLIP` 폴더에서 Sony 프록시의 원본을 찾는다.
+/// 프록시의 원본을 같은 폴더에서 찾고, 프록시 전용 폴더이면 상위 폴더와
+/// 카메라가 원본을 두는 옆 폴더(Sony `CLIP`, Panasonic P2 `VIDEO`)에서도 찾는다.
 fn find_proxy_pairs<'a>(
     files: impl Iterator<Item = &'a Path> + Clone,
     mapper: &SaveRuleMapper,
@@ -89,9 +91,19 @@ fn find_proxy_pairs<'a>(
         .filter_map(|proxy| {
             let clip = mapper.proxy_clip_name(proxy)?;
             let folder = proxy.parent()?;
-            let original = originals
-                .get(&key(&folder.join(clip)))
-                .or_else(|| originals.get(&key(&folder.parent()?.join("CLIP").join(clip))))?;
+            let mut candidates = vec![folder.join(clip)];
+            let is_proxy_folder = folder.file_name().is_some_and(|name| {
+                PROXY_DIR_NAMES
+                    .iter()
+                    .any(|proxy_name| name.eq_ignore_ascii_case(proxy_name))
+            });
+            if let (true, Some(parent)) = (is_proxy_folder, folder.parent()) {
+                candidates.push(parent.join(clip));
+                candidates.extend(["CLIP", "VIDEO"].map(|name| parent.join(name).join(clip)));
+            }
+            let original = candidates
+                .iter()
+                .find_map(|candidate| originals.get(&key(candidate)))?;
             Some((
                 proxy.to_path_buf(),
                 ProxyPair {
@@ -103,7 +115,8 @@ fn find_proxy_pairs<'a>(
         .collect()
 }
 
-/// 원본 이름에 붙은 충돌 접미사를 프록시 이름의 클립 이름 바로 뒤에도 붙인다.
+/// 원본 이름에 붙은 충돌 접미사를 프록시 이름의 같은 자리에도 붙인다.
+/// 두 이름의 형식이 다르면 클립 이름 바로 뒤에 붙인다.
 /// 그러지 않으면 프록시가 이름이 같은 다른 원본의 것으로 보인다.
 fn follow_original_suffix(
     proxy_target: PathBuf,
@@ -116,15 +129,19 @@ fn follow_original_suffix(
             .map(|value| value.to_string_lossy().to_string())
             .unwrap_or_default()
     };
+    let before = stem(original_before);
     let after = stem(original_after);
-    let suffix = match after.strip_prefix(&stem(original_before)) {
+    let suffix = match after.strip_prefix(&before) {
         Some(suffix) if !suffix.is_empty() => suffix,
         _ => return proxy_target,
     };
     let mut name = stem(&proxy_target);
-    let position = name
-        .rfind(&pair.clip)
-        .map_or(name.len(), |start| start + pair.clip.len());
+    let position = if name.starts_with(&before) {
+        before.len()
+    } else {
+        name.rfind(&pair.clip)
+            .map_or(name.len(), |start| start + pair.clip.len())
+    };
     name.insert_str(position, suffix);
     pair.clip.push_str(suffix);
     if let Some(extension) = proxy_target.extension() {
@@ -3535,6 +3552,20 @@ mod tests {
             target_of(&dry_run, &source, "B/M4ROOT/SUB/C0001S03.MP4"),
             Path::new("Video/Proxy/C0001_2_Proxy.MP4")
         );
+
+        // 클립 이름 뒤에 다른 글자가 있으면 원본의 접미사는 이름 끝에 붙는다.
+        let mut template = by_type_template();
+        template.rules[0].file_name = "{clip}_cam_Proxy.{ext}".to_string();
+        template.rules[1].file_name = "{name}_cam.{ext}".to_string();
+        let dry_run = engine.dry_run(&options_with_rule(template)).await?;
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/CLIP/C0001.MP4"),
+            Path::new("Video/C0001_cam_2.MP4")
+        );
+        assert_eq!(
+            target_of(&dry_run, &source, "B/M4ROOT/SUB/C0001S03.MP4"),
+            Path::new("Video/Proxy/C0001_cam_2_Proxy.MP4")
+        );
         Ok(())
     }
 
@@ -3573,6 +3604,41 @@ mod tests {
             .find_orphan_files_with_cancel(&[], None, Some(&by_type_template()))
             .await?;
         assert!(orphans.is_empty(), "{orphans:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn same_named_proxies_follow_their_original() -> Result<()> {
+        // 카메라별 배치: 프록시 폴더가 원본 폴더 안에 있거나, 옆에 있거나, 같은 폴더에 있다.
+        for (original, proxy) in [
+            ("A001.MOV", "Proxy/A001.MOV"),
+            ("CONTENTS/VIDEO/A001.MXF", "CONTENTS/PROXY/A001.MP4"),
+            ("DCIM/A001.MP4", "DCIM/A001.LRF"),
+        ] {
+            let slot_a = TempDir::new()?;
+            let slot_b = TempDir::new()?;
+            let target = TempDir::new()?;
+            write_file(slot_a.path(), original, b"card a").await?;
+            write_file(slot_b.path(), original, b"card b!").await?;
+            write_file(slot_b.path(), proxy, b"proxy b").await?;
+            let engine = multi_source_engine(&[&slot_a, &slot_b], &target);
+            let options = options_with_rule(by_type_template());
+            let dry_run = engine.dry_run(&options).await?;
+            let mut targets: Vec<_> = dry_run
+                .diffs
+                .iter()
+                .map(|diff| diff.target_relative_path().to_path_buf())
+                .collect();
+            targets.sort();
+            let extension = |path: &str| path.rsplit('.').next().unwrap().to_string();
+            let mut expected = vec![
+                PathBuf::from(format!("Video/A001.{}", extension(original))),
+                PathBuf::from(format!("Video/A001_b.{}", extension(original))),
+                PathBuf::from(format!("Video/Proxy/A001_b.{}", extension(proxy))),
+            ];
+            expected.sort();
+            assert_eq!(targets, expected, "{proxy}");
+        }
         Ok(())
     }
 

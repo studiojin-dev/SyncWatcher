@@ -231,7 +231,7 @@ impl SaveRuleMapper {
         }
     }
 
-    /// `{clip}`으로 원본과 같은 이름을 받는 Sony 프록시이면 그 원본 클립 이름.
+    /// `{clip}`으로 원본과 같은 이름을 받는 프록시이면 그 원본 클립 이름.
     /// 원본에 충돌 접미사가 붙으면 프록시도 따라가야 하므로 엔진이 짝을 찾을 때 쓴다 (ADR-0043).
     pub fn proxy_clip_name<'a>(&self, relative: &'a Path) -> Option<&'a str> {
         let category = classify(relative);
@@ -243,7 +243,13 @@ impl SaveRuleMapper {
             .iter()
             .find(|rule| rule.matches(category, &extension))
             .filter(|rule| rule.names_by_clip)?;
-        classify::strip_sony_proxy_suffix(relative.file_stem()?.to_str()?)
+        let stem = relative.file_stem()?.to_str()?;
+        // SUB에서 접미사가 없는 이름은 보조 카메라의 원본일 수 있다.
+        let in_sub = relative
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name.eq_ignore_ascii_case("SUB"));
+        classify::strip_sony_proxy_suffix(stem).or((!in_sub).then_some(stem))
     }
 
     fn resolve_timestamp(

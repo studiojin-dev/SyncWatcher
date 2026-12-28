@@ -20,7 +20,7 @@ An ADR is required for this decision.
 
 1. Add the `{clip}` token. For files classified as proxy it is the stem without Sony's `S0<digit>` suffix; for all other files it equals `{name}`.
 2. In the presets `camera-by-type`, `camera-by-date-type` and `camera-dated-filenames`, the proxy rule uses the folder `Video/{category}` and `{clip}` in place of `{name}`. `camera-by-date` is unchanged because it keeps all types together.
-   When an original receives a collision suffix (`_2`, or `_b` across sources), a Sony proxy named with `{clip}` receives the same suffix right after the clip name, so it never appears to belong to another card's clip. Its original is looked up in the same folder or in the `CLIP` folder beside it.
+   When an original receives a collision suffix (`_2`, or `_b` across sources), a proxy named with `{clip}` receives the same suffix in the same place, so it does not appear to belong to another card's clip. Its original is looked up in the same folder and, for a proxy in a `Proxy`, `Proxies` or `SUB` folder, in the parent folder and in the `CLIP` (Sony) or `VIDEO` (Panasonic P2) folder beside it. In `SUB`, only names with Sony's suffix are paired.
 3. Stored templates are not migrated. A silent change would remap existing targets, copy proxies again and report the old ones as orphans. Users opt in by resetting the built-in templates or editing the rule.
 
 ### Reorganizing existing folders
